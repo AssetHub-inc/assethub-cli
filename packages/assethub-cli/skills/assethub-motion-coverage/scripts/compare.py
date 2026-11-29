@@ -20,31 +20,41 @@ def compare(baseline, candidate):
     if before.keys() != after.keys():
         raise ValueError('Sample keys changed')
     summary = defaultdict(lambda: {'before': [0, 0], 'after': [0, 0]})
-    increases = []
+    absent_increases = []
+    exposure_increases = []
     for (view, frame), regions in before.items():
         proposed = after[view, frame]
         if regions.keys() != proposed.keys():
             raise ValueError('Region roster changed')
         for region, original in regions.items():
             current = proposed[region]
-            group = 'culotte' if region.endswith('culotte') else 'sleeve'
             for partition in ('all', 'holdout_even') if frame % 2 == 0 else ('all',):
-                entry = summary[(view, group, partition)]
+                entry = summary[(view, region, partition)]
                 for name, evidence in [('before', original), ('after', current)]:
                     entry[name][0] += evidence['bodyInFrontPixels']
                     entry[name][1] += evidence['ownerAbsentPixels']
-            delta = current['ownerAbsentPixels'] - original['ownerAbsentPixels']
-            if delta > 0:
-                increases.append({'view':view,'frame':frame,'region':region,'uncoveredRayIncrease':delta})
-    all_frames = [entry for (_, _, split), entry in summary.items() if split == 'all']
+            location = {'view': view, 'frame': frame, 'region': region}
+            absent_delta = current['ownerAbsentPixels'] - original['ownerAbsentPixels']
+            if absent_delta > 0:
+                absent_increases.append({**location, 'uncoveredRayIncrease': absent_delta})
+            exposure_delta = (
+                current['bodyInFrontPixels'] + current['ownerAbsentPixels']
+                - original['bodyInFrontPixels'] - original['ownerAbsentPixels']
+            )
+            if exposure_delta > 0:
+                exposure_increases.append({**location, 'visibleBodyRayIncrease': exposure_delta})
     holdout_frames = [entry for (_, _, split), entry in summary.items() if split == 'holdout_even']
-    improves = any(entry['after'][0] < entry['before'][0] for entry in holdout_frames)
-    protects = all(entry['after'][0] <= entry['before'][0] for entry in [*all_frames, *holdout_frames])
-    verdict = 'eligible_for_visual_review' if improves and protects and not increases else 'retain_predecessor'
+    improves = any(sum(entry['after']) < sum(entry['before']) for entry in holdout_frames)
+    verdict = (
+        'eligible_for_visual_review'
+        if improves and not absent_increases and not exposure_increases
+        else 'retain_predecessor'
+    )
     return {'localizedVerdict': verdict, 'handoffAllowed': False,
             'columns':['bodyInFrontPixels','ownerAbsentPixels'],
             'groups': [{'view':v,'group':g,'split':s,**counts} for (v,g,s),counts in sorted(summary.items())],
-            'individualAbsentIncreases':increases,
+            'individualAbsentIncreases':absent_increases,
+            'individualExposureIncreases':exposure_increases,
             'baselineSha256':baseline['inputSha256'],'candidateSha256':candidate['inputSha256'],
             'methodSha256':baseline['methodSha256'],'requestSha256':baseline['requestSha256']}
 
