@@ -1,7 +1,7 @@
 {
   "schema": "assethub.production-method/v1",
   "id": "animated-garment-depth-coverage",
-  "revision": 1,
+  "revision": 2,
   "audience": "general",
   "stage": "character_finishing",
   "relations": [
@@ -11,5 +11,5 @@
   ],
   "evaluator": "scripts/measure.py",
   "comparison": "scripts/compare.py",
-  "adoption": ["same measurement request", "local coverage improves", "missing-garment pixels do not increase", "source and full motion review", "creator acceptance"]
+  "adoption": ["same measurement request", "held-out coverage improves", "neither total visible body nor missing garment pixels increase in any view, frame, or region", "source and full motion review", "creator acceptance"]
 }

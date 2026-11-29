@@ -1,5 +1,9 @@
 # Changelog
 
+## CLI 0.1.75
+
+- Reject per-frame garment coverage regressions while preserving two diagnostic exposure categories.
+
 ## CLI 0.1.74
 
 - Bundle animated garment coverage checks and the shared production-method registration procedure.
