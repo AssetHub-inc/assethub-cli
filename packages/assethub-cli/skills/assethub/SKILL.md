@@ -274,3 +274,7 @@ preserve rollback history; conflicts and uncertain writes require a read, not
 an automatic retry. Existing operations retain their pins; new workers can take
 up to five seconds to observe a change. See the package README for exact saved
 profile restoration and the development workflow.
+
+## Production method registration
+
+For any skill, when asked to register a demonstrated production method, follow [the shared registration procedure](references/production-method-registration.md) and verify the resulting revisions. For moving clothing with suspected poke-through, use the team skill `assethub-motion-coverage`.
