@@ -1,0 +1,15 @@
+{
+  "schema": "assethub.production-method/v1",
+  "id": "animated-garment-depth-coverage",
+  "revision": 1,
+  "audience": "general",
+  "stage": "character_finishing",
+  "relations": [
+    {"subject": "animated-garment-depth-coverage", "predicate": "measures", "object": "visible-body-through-garment"},
+    {"subject": "visible-body-through-garment", "predicate": "routesTo", "object": "bounded-garment-clearance-repair"},
+    {"subject": "bounded-garment-clearance-repair", "predicate": "requires", "object": "clean-reimport-coverage-remeasure"}
+  ],
+  "evaluator": "scripts/measure.py",
+  "comparison": "scripts/compare.py",
+  "adoption": ["same measurement request", "local coverage improves", "missing-garment pixels do not increase", "source and full motion review", "creator acceptance"]
+}
