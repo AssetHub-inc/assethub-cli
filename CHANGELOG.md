@@ -1,5 +1,9 @@
 # Changelog
 
+## CLI 0.1.76
+
+- Split the monolithic CLI entrypoint (`src/index.ts`) into modular `src/cli/` shared helpers and `src/commands/` command modules with no changes to CLI commands, flags, or public exports.
+
 ## CLI 0.1.75
 
 - Reject per-frame garment coverage regressions while preserving two diagnostic exposure categories.
