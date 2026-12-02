@@ -97,6 +97,14 @@ Usage:
   assethub mesh list [--query <text>] [--cursor <cursor>] [--limit <n>]
   assethub mesh get <mesh-asset-id>
   assethub mesh download <mesh-asset-id> --out-dir <directory>
+  assethub outfit-swap characters [--all] [--cursor <cursor>] [--json]   (finished V5 characters that can wear or give an outfit)
+  assethub outfit-swap start --body <character> --picture <file.png|jpg|webp> [--no-wait] [--operation-id <uuid>] [--json]   (free until go; waits for the pieces and the quote)
+  assethub outfit-swap start --body <character> --outfit-from <character> --yes [--watch [--out-dir <dir>]] [--operation-id <uuid>] [--json]   (starts right away; only a missing rig is charged)
+  assethub outfit-swap status <swap-id> [--watch [--out-dir <dir>]] [--json]
+  assethub outfit-swap preview <swap-id> [--pieces <id,id>] [--person <n>] [--no-wait] [--json]   (free try-on check)
+  assethub outfit-swap go <swap-id> --yes [--pieces <id,id>] [--preview <n>|none] [--max-credits <n>] [--no-wait] [--out-dir <dir>] [--operation-id <uuid>] [--json]   (PAID: holds the quoted credits)
+  assethub outfit-swap cancel <swap-id> [--json]
+    <character> is a name, a short id (first 8 characters) or the full id from "outfit-swap characters".
   assethub image generate --prompt <text> [--file <path> | --source-url <url> | --stdin | --stdin-base64 | --stdin-data-uri | --stdin-json | --source-json <json|@file|@-> | --data-uri <uri> | --clipboard] [--file-name <name>] [--content-type <type>] [--model-id <id>] [--batch-size <n>] [--wait] [--download --out-dir <dir>] [--canvas <id>] [--operation-id <uuid>] [--api-version v2]
   assethub image generate --prompt <text> --source-resource-id <id> --api-version v2 [--model-id <id>] [--batch-size <n>] [--wait]
   assethub mesh generate (--file <path> | --source-url <url> | --source-resource-id <id> | --file-ref-json <json> | --stdin | --stdin-base64 | --stdin-data-uri | --stdin-json | --source-json <json|@file|@-> | --data-uri <uri>) [--file-name <name>] [--content-type <type>] [--model-id <id>] [--name <name>] [--wait] [--download --out-dir <dir>]

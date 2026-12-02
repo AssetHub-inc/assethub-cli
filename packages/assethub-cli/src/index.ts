@@ -38,6 +38,7 @@ import {
 } from './commands/misc.js'
 import {commandModels} from './commands/models.js'
 import {commandOrg} from './commands/org.js'
+import {commandOutfitSwap} from './commands/outfitSwap.js'
 import {commandParts} from './commands/parts.js'
 import {commandProduction} from './commands/production.js'
 import {commandAnimate, commandJobs, commandRig} from './commands/rigAnimate.js'
@@ -239,6 +240,9 @@ const run = async (): Promise<void> => {
       return
     case 'parts':
       await commandParts(subcommand, ctx)
+      return
+    case 'outfit-swap':
+      await commandOutfitSwap(subcommand, parsed.positionals, ctx)
       return
     default:
       throw new Error(`Unknown command: ${command}`)

@@ -7,6 +7,7 @@ description: |
   - Generating or editing an image, concept, or reference for a 3D asset
   - Turning an image or prompt into a 3D mesh, splitting it into parts, or composing parts
   - Rigging, animating, retopologizing, texturing, or converting a mesh
+  - Dressing a finished character in an outfit from a picture or from another character (swap outfit)
   - Running a 3D production pipeline, checking a job, or recovering a run
   - Asking what models or operations are available, or what something will cost
   - Recording whether a generated asset is acceptable
@@ -187,6 +188,16 @@ assethub production run --image ./character.png --max-cost 500 --wait --download
 
 `--image` takes a file path or an asset id. `--estimate` is free and shows the cost; show it and ask before the real run. `--max-cost <credits>` refuses to start once the estimate exceeds it. `--compose v6` asks for a Composer V6 pass; `--compose none` stops after the meshes. `runs get <run-id> --summary` is the readable way to check a long run. If `--image` is not in `assethub --help`, the CLI is out of date: update it.
 
+### Swap outfit: new clothes for a finished character
+
+When the person wants a finished V5 character in other clothes (from a picture, or the outfit of another of their characters), follow [the swap outfit guide](references/outfit-swap.md): list the characters and show their pictures, let the person pick, start (free until go from a picture), show the pieces and the hold, ask once, then go and watch. Never pass `--yes` to `outfit-swap go` or to a start from a character without the person's yes in this conversation.
+
+```bash
+assethub outfit-swap characters
+assethub outfit-swap start --body <shortId> --picture ./outfit.png --operation-id <uuid>
+assethub outfit-swap go <swapId> --yes --max-credits <quote.credits> --operation-id <uuid> --out-dir ./out/<name>
+```
+
 ### Waiting and recovering
 
 ```bash
@@ -232,7 +243,7 @@ assethub evaluations submit --canvas <canvas-id> --artifact <asset-id> --report 
 
 ## MCP equivalents
 
-The hosted MCP (`https://app.assethub.io/api/mcp`) exposes the same API. `capabilities_get` ↔ `capabilities`; `operation_search` / `operation_describe` / `operation_call` ↔ `api search` / `describe` / `call`; `job_poll` ↔ `jobs watch`; `production_analyze` with `agentVersion` `"ah_agent_graph_harpy_assembly_v2"` then `run_get` ↔ the V5 `production analyze --part-extractor v5` run; `evaluation_submit` ↔ `evaluations submit`. Whichever you use, the golden rules are the same.
+The hosted MCP (`https://app.assethub.io/api/mcp`) exposes the same API. `capabilities_get` ↔ `capabilities`; `operation_search` / `operation_describe` / `operation_call` ↔ `api search` / `describe` / `call`; `job_poll` ↔ `jobs watch`; `production_analyze` with `agentVersion` `"ah_agent_graph_harpy_assembly_v2"` then `run_get` ↔ the V5 `production analyze --part-extractor v5` run; `evaluation_submit` ↔ `evaluations submit`. The swap outfit operations (`listOutfitSwapCharacters`, `startOutfitSwap`, `getOutfitSwap`, `goOutfitSwap`, …) ↔ `outfit-swap …`. Whichever you use, the golden rules are the same.
 
 ## Diagnose
 
