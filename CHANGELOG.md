@@ -1,5 +1,13 @@
 # Changelog
 
+## CLI 0.1.78 · SDK 0.1.24
+
+Publish SDK 0.1.24 before CLI 0.1.78. Needs the AssetHub Web swap outfit routes (`/api/v2/outfit-swaps`), behind the workspace's swap outfit gate; until then the commands answer "This feature is not yet available for this account." or `OUTFIT_SWAP_NOT_AVAILABLE`.
+
+- `assethub outfit-swap`: dress a finished V5 character in an outfit from a picture (`start --body <character> --picture <file>`) or from another character (`start --body <character> --outfit-from <character> --yes`). `characters` lists the characters that can take part; a character is named by its name, short id or full id, and a name that matches several stops with the candidates. A picture swap is free until `go`, which shows the pieces and the credit hold and needs `--yes`; `--max-credits` refuses a larger hold. `status --watch` prints plain progress lines and ends with the result's mesh id and its download command (`--out-dir` downloads it). `preview` asks a free try-on check (and picks a person in a picture with several), `cancel` stops a swap. At a terminal the commands print plain words; with `--json` or for agents, stdout is one JSON object.
+- SDK: `client.v2.outfitSwap` (`listCharacters`, `start`, `get`, `preview`, `go`, `cancel`) with the swap types.
+- The bundled skill teaches the swap flow: list and show the characters, let the person pick, show the pieces and the hold, ask once, go, watch, show the result.
+
 ## CLI 0.1.77
 
 - `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and is recorded afterwards. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.

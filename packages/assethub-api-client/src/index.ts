@@ -1,4 +1,5 @@
 import {readApiBinaryArtifact} from './operations.js'
+import {createOutfitSwapApi} from './outfitSwap.js'
 export {
   childOperationId,
   planProductionNodeMeshes,
@@ -42,6 +43,23 @@ cannot advertise an op the server rejects. Adding a hand-written variant of one
 of these types to this file defeats the gate — extend the contract instead.
 */
 export {INTERVENTION_OPS} from './generated/intervention.js'
+export {
+  OUTFIT_SWAP_TERMINAL_STATUSES,
+  createOutfitSwapApi,
+  type OutfitSwap,
+  type OutfitSwapApi,
+  type OutfitSwapCancelResult,
+  type OutfitSwapCharacter,
+  type OutfitSwapCharacterPage,
+  type OutfitSwapGoInput,
+  type OutfitSwapGoResult,
+  type OutfitSwapPreviewInput,
+  type OutfitSwapPreviewStarted,
+  type OutfitSwapQuote,
+  type OutfitSwapStartInput,
+  type OutfitSwapStarted,
+  type OutfitSwapStatus,
+} from './outfitSwap.js'
 // A value, not a type: callers poll against it.
 export {
   TERMINAL_WORKSPACE_SKILL_BUILD_STATUSES,
@@ -2436,6 +2454,10 @@ export class AssetHubClient {
   }
 
   readonly v2 = {
+    /** Swap outfit: dress a finished V5 character (`/outfit-swaps`). */
+    outfitSwap: createOutfitSwapApi((version, path, init) =>
+      this.request(version, path, init),
+    ),
     languageText: async (
       body: LanguageRequest,
       options: IdempotentMutationOptions = {},
