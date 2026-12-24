@@ -1,6 +1,6 @@
 {
   "name": "@assethub/cli",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "description": "Command line interface for AssetHub.",
   "type": "module",
   "bin": {
@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "hooks",
     "skills",
     "README.md",
     "LICENSE"

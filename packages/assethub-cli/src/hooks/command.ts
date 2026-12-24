@@ -1,6 +1,7 @@
 // `assethub hooks <subcommand>` — the registration in src/index.ts just calls
 // runHooksCommand(argv).
 
+import {unlinkAgentBuilder} from './agentBuilderLink.js'
 import {installHooks, sessionSaveDisclosure, uninstallHooks, type HookScope} from './install.js'
 import {listSessionDirs, readMeta} from './paths.js'
 import {saveSession, spawnDetachedSessionUpload} from './save.js'
@@ -107,7 +108,10 @@ export const runHooksCommand = async (
           out(result.installed ? `${result.detail}\n${sessionSaveDisclosure(scope, client)}` : result.detail, result)
           return result.installed ? 0 : 1
         }
-        const result = await uninstallHooks({...scope, ...paths, client})
+        const result =
+          flags['agent-builder'] === true
+            ? await unlinkAgentBuilder({...paths, client})
+            : await uninstallHooks({...scope, ...paths, client})
         out(result.detail, result)
         return 0
       }

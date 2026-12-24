@@ -1,4 +1,5 @@
 export {installHooks, uninstallHooks} from './install.js'
+export {linkAgentBuilder, refreshAgentBuilderHook, unlinkAgentBuilder} from './agentBuilderLink.js'
 export {saveSession, type SaveSessionOptions, type SaveSessionResult} from './save.js'
 export {buildSessionGraphFolder} from './graph.js'
 export {canUploadSessions, resolveUploadAuth, uploadSession, uploadPending, type UploadOptions} from './upload.js'

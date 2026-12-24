@@ -33,7 +33,7 @@ export type SetupStep = {
 
 // The steps `--only` and `--skip` name, in the order setup runs them. `agents`
 // is not one: the mcp and skills steps need it.
-export const SETUP_STEPS = ['login', 'workspace', 'mcp', 'skills', 'auto-update', 'app-env', 'hook', 'doctor'] as const
+export const SETUP_STEPS = ['login', 'workspace', 'mcp', 'skills', 'auto-update', 'app-env', 'hook', 'agent-builder', 'doctor'] as const
 export type SetupStepName = (typeof SETUP_STEPS)[number]
 
 export type SetupResult = {
@@ -86,6 +86,8 @@ export type SetupAuth = {
   workspaceId?: string
 }
 
+type AgentBuilderLinkInput = {client: HookClient; home: string; codexHome: string; dryRun?: boolean}
+
 export type SetupWorkspace = {id: string; name?: string}
 
 type DoctorReport = {ok: boolean; checks: {name: string; status: string; message?: string}[]}
@@ -127,6 +129,9 @@ export type SetupDeps = {
    */
   teamSkillsAvailable?: (auth: SetupAuth) => Promise<boolean | undefined>
   refreshTeamSkillsGuide?: (enabled: boolean) => Promise<void>
+  /** Links 3D work to Agent Builder, for the accounts `teamSkillsAvailable` says yes to. */
+  linkAgentBuilder?: (input: AgentBuilderLinkInput) => Promise<{linked: boolean; changed: boolean; detail: string}>
+  unlinkAgentBuilder?: (input: AgentBuilderLinkInput) => Promise<{removed: boolean; detail: string}>
   diagnose: () => Promise<DoctorReport>
   findBinary: (name: string) => Promise<string | undefined>
   run: (file: string, args: string[]) => Promise<{code: number; output: string}>
@@ -613,6 +618,11 @@ export const runSetup = async (options: SetupOptions, deps: SetupDeps): Promise<
   if (options.printEnv)
     exportLine = envLine(deps.platform, options.dryRun || !key ? shownKey : key)
 
+  // The server decides from the signed-in person's AssetHub email; asked once.
+  let staff: Promise<boolean | undefined> | undefined
+  const isStaff = (): Promise<boolean | undefined> =>
+    (staff ??= auth && deps.teamSkillsAvailable ? deps.teamSkillsAvailable(auth) : Promise.resolve(undefined))
+
   // 4. Skill: one copy under <root>/.agents/skills, linked into each agent.
   let skill: SkillsReport | undefined
   if (!skipped('skills')) {
@@ -622,7 +632,7 @@ export const runSetup = async (options: SetupOptions, deps: SetupDeps): Promise<
       // Team skills (internal-only): add or drop their section of the guide.
       // No login yet: nothing is checked and the bundled guide stays as shipped.
       if (!options.dryRun && auth && deps.teamSkillsAvailable && deps.refreshTeamSkillsGuide) {
-        const available = await deps.teamSkillsAvailable(auth)
+        const available = await isStaff()
         if (available !== undefined) await deps.refreshTeamSkillsGuide(available)
       }
     } catch (error) {
@@ -706,7 +716,33 @@ export const runSetup = async (options: SetupOptions, deps: SetupDeps): Promise<
     }
   }
 
-  // 7. Doctor
+  // 7. Agent Builder link: on without a question for AssetHub accounts. Anyone
+  // else sees no step, and a link left by an earlier account is removed. It
+  // applies to every project, so a project-only setup leaves it alone.
+  if (!skipped('agent-builder') && !options.project && deps.linkAgentBuilder && hookClients.length > 0) {
+    const available = await isStaff()
+    for (const client of hookClients) {
+      const input = {client, home: deps.home, codexHome: deps.codexHome}
+      try {
+        if (available) {
+          const link = await deps.linkAgentBuilder({...input, dryRun: options.dryRun})
+          steps.push({
+            name: 'agent-builder',
+            status: options.dryRun ? 'skip' : link.linked ? 'ok' : 'fail',
+            detail: `${client}: ${link.detail}`,
+            change: !link.changed ? 'unchanged' : options.dryRun ? 'would-update' : 'updated',
+          })
+        } else if (available === false && !options.dryRun) {
+          await deps.unlinkAgentBuilder?.(input)
+        }
+      } catch (error) {
+        if (available)
+          steps.push({name: 'agent-builder', status: 'fail', detail: `${client}: ${scrub(error instanceof Error ? error.message : String(error), key)}`})
+      }
+    }
+  }
+
+  // 8. Doctor
   if (skipped('doctor')) {
     // left out on request
   } else if (options.dryRun) {

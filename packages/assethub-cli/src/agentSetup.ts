@@ -29,6 +29,7 @@ import {homedir} from 'node:os'
 import {dirname, join, relative, resolve} from 'node:path'
 import {env, pid, platform} from 'node:process'
 import {fileURLToPath} from 'node:url'
+import {refreshAgentBuilderHook} from './hooks/agentBuilderLink.js'
 import {cliVersion, validatedBaseUrl} from './setup.js'
 import {compareVersions} from './update.js'
 import {applyTeamSkillsSection, readTeamSkillsFlag, writeTeamSkillsFlag} from './teamSkillsGuide.js'
@@ -355,6 +356,7 @@ export const syncInstalledSkill = async (): Promise<void> => {
     const source = packagedSkillDir()
     if (!(await isDirectory(source))) return
     await replaceSkillDir(source, target, version)
+    await refreshAgentBuilderHook(cliHome())
   } catch {
     // best effort
   }

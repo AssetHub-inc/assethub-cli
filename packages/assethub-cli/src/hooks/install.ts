@@ -31,7 +31,7 @@ export const MAX_SETTINGS_BACKUPS = 3
 export type HookScope = {projectDir?: string}
 
 /** Where each client keeps its config, per project and for the user. */
-type ClientPaths = {home?: string; codexHome?: string}
+export type ClientPaths = {home?: string; codexHome?: string}
 
 const CLIENT_NAME: Record<HookClient, string> = {claude: 'Claude Code', codex: 'Codex'}
 const PROJECT_DIR: Record<HookClient, string> = {claude: '.claude', codex: '.codex'}
@@ -71,8 +71,8 @@ export const sessionSaveDisclosure = (scope: HookScope, client: HookClient = 'cl
   )
 }
 
-type Json = Record<string, unknown>
-const isObject = (value: unknown): value is Json =>
+export type Json = Record<string, unknown>
+export const isObject = (value: unknown): value is Json =>
   value != null && typeof value === 'object' && !Array.isArray(value)
 
 // Only a command that runs the CLI itself: `assethub hooks save`, optionally a
@@ -176,7 +176,7 @@ const codexNotes = async (codexDir: string, scope: HookScope): Promise<string> =
 
 type Loaded = {path: string; exists: boolean; settings: Json; raw: string}
 
-const load = async (
+export const load = async (
   client: HookClient,
   paths: ClientPaths,
   scope: HookScope,
@@ -213,7 +213,7 @@ const pruneBackups = async (path: string): Promise<void> => {
 
 // Write through a temp file and rename, so a concurrent reader (Claude Code)
 // never sees a half-written settings.json.
-const backupAndWrite = async (loaded: Loaded, next: Json): Promise<void> => {
+export const backupAndWrite = async (loaded: Loaded, next: Json): Promise<void> => {
   await mkdir(dirname(loaded.path), {recursive: true})
   if (loaded.exists) {
     await copyFile(loaded.path, `${loaded.path}.bak-${Date.now()}`)
