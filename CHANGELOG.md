@@ -1,5 +1,9 @@
 # Changelog
 
+## CLI 0.1.77
+
+- `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and is recorded afterwards. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.
+
 ## CLI 0.1.76
 
 - Split the monolithic CLI entrypoint (`src/index.ts`) into modular `src/cli/` shared helpers and `src/commands/` command modules with no changes to CLI commands, flags, or public exports.

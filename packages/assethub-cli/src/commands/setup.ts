@@ -5,7 +5,12 @@ import {
   refreshTeamSkillsGuide,
 } from '../agentSetup.js'
 import {launchAgentProgram} from '../appEnv.js'
-import {canUploadSessions, installHooks as installSessionHooks} from '../hooks/index.js'
+import {
+  canUploadSessions,
+  installHooks as installSessionHooks,
+  linkAgentBuilder,
+  unlinkAgentBuilder,
+} from '../hooks/index.js'
 import {diagnose} from '../setup.js'
 import {
   SETUP_STEPS,
@@ -260,6 +265,8 @@ const setupRun = async (
       }
     },
     refreshTeamSkillsGuide: enabled => refreshTeamSkillsGuide(cliHome(), enabled),
+    linkAgentBuilder,
+    unlinkAgentBuilder,
     diagnose: () =>
       diagnose({
         resolveAuth: () => resolveAuth(base),
@@ -295,7 +302,7 @@ export const commandSetup = async (
  */
 export const setupCheck = async (flags: Flags) => {
   const {options, deps} = await setupRun(flags, installSessionHooks, {
-    skip: ['login', 'workspace', 'auto-update', 'app-env', 'hook', 'doctor'],
+    skip: ['login', 'workspace', 'auto-update', 'app-env', 'hook', 'agent-builder', 'doctor'],
     dryRun: true,
     quietLog: true,
   })

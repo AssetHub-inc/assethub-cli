@@ -164,6 +164,59 @@ describe('runSetup', () => {
     },
   )
 
+  describe('Agent Builder link', () => {
+    const run = async (over: Partial<SetupDeps>, opts: Partial<SetupOptions> = {}) => {
+      const calls: string[] = []
+      const {deps, logs} = makeDeps({
+        linkAgentBuilder: async ({client, dryRun}) => {
+          calls.push(`link ${client}${dryRun ? ' dry' : ''}`)
+          return {linked: !dryRun, changed: true, detail: 'done'}
+        },
+        unlinkAgentBuilder: async ({client}) => {
+          calls.push(`unlink ${client}`)
+          return {removed: false, detail: 'nothing'}
+        },
+        ...over,
+      })
+      const result = await runSetup(options({saveSessions: false, ...opts}), deps)
+      return {calls, logs, steps: result.steps.filter(step => step.name === 'agent-builder'), result}
+    }
+
+    it('turns on without a question for AssetHub accounts', async () => {
+      const confirmOptIn = async () => {
+        throw new Error('asked')
+      }
+      const {calls, steps, result} = await run({teamSkillsAvailable: async () => true, confirmOptIn})
+      expect(calls).toEqual(['link claude', 'link codex'])
+      expect(steps.map(step => step.status)).toEqual(['ok', 'ok'])
+      expect(result.ok).toBe(true)
+    })
+
+    it('installs and mentions nothing for anyone else, and clears an earlier link', async () => {
+      const {calls, steps, logs, result} = await run({teamSkillsAvailable: async () => false})
+      expect(calls).toEqual(['unlink claude', 'unlink codex'])
+      expect(steps).toEqual([])
+      expect(`${logs.join()}${JSON.stringify(result)}`).not.toMatch(/agent.builder/i)
+    })
+
+    it('changes nothing when it cannot tell who the account is', async () => {
+      const {calls, steps} = await run({teamSkillsAvailable: async () => undefined})
+      expect([calls, steps]).toEqual([[], []])
+    })
+
+    it('can be skipped, and is not written by a project-only setup', async () => {
+      const available = {teamSkillsAvailable: async () => true}
+      expect((await run(available, {skip: ['agent-builder']})).calls).toEqual([])
+      expect((await run(available, {project: true})).calls).toEqual([])
+    })
+
+    it('writes nothing on a dry run', async () => {
+      const {calls, steps} = await run({teamSkillsAvailable: async () => true}, {dryRun: true})
+      expect(calls).toEqual(['link claude dry', 'link codex dry'])
+      expect(steps.every(step => step.status === 'skip')).toBe(true)
+    })
+  })
+
   it('leaves the guide alone when it cannot tell (offline, server error)', async () => {
     const refreshed: boolean[] = []
     const {deps} = makeDeps({
@@ -694,6 +747,7 @@ describe('assethub setup (spawned CLI)', () => {
   it('sets up Claude and Codex end to end from a stdin key', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'assethub-setup-cmd-'))
     const requests: string[] = []
+    let staff = true
     const server = createServer(async (req, res) => {
       let raw = ''
       for await (const chunk of req) raw += chunk
@@ -702,6 +756,9 @@ describe('assethub setup (spawned CLI)', () => {
       if (req.method === 'GET' && req.url?.endsWith('/mcp')) {
         res.writeHead(405)
         res.end()
+      } else if (!staff && req.url === '/api/v2/workspace-skills/packages') {
+        res.writeHead(404, {'content-type': 'application/json'})
+        res.end(JSON.stringify({success: false, error: {code: 'NOT_FOUND', message: 'Not found'}}))
       } else if (req.url === '/api/v2/models') {
         res.writeHead(200, {'content-type': 'application/json'})
         res.end(JSON.stringify({success: true, data: {models: []}}))
@@ -767,7 +824,11 @@ describe('assethub setup (spawned CLI)', () => {
       expect(report.ok).toBe(true)
       expect(report.workspaceId).toBe('ws-e2e')
       // The fake server does not grant session uploads, like a non-internal account: no session step at all.
-      expect(report.steps.map((s: {name: string}) => s.name)).toEqual(['agents', 'login', 'workspace', 'claude-mcp', 'codex-mcp', 'skills', 'auto-update', 'app-env', 'doctor'])
+      expect(report.steps.map((s: {name: string}) => s.name)).toEqual(['agents', 'login', 'workspace', 'claude-mcp', 'codex-mcp', 'skills', 'auto-update', 'app-env', 'agent-builder', 'agent-builder', 'doctor'])
+      const claudeHooks = join(dir, '.claude', 'settings.json')
+      expect(await readFile(claudeHooks, 'utf8')).toContain('agent-builder-link.mjs')
+      expect(await readFile(join(codexHome, 'hooks.json'), 'utf8')).toContain('agent-builder-link.mjs')
+      await expect(readFile(join(dir, '.assethub', 'hooks', 'agent-builder-link.mjs'), 'utf8')).resolves.toContain('UserPromptSubmit')
       expect(report.agents).toEqual(['claude-code', 'codex'])
       // The skill is copied once and linked into each agent.
       expect(await readFile(join(dir, '.agents', 'skills', 'assethub', 'SKILL.md'), 'utf8')).toContain('name: assethub')
@@ -783,7 +844,7 @@ describe('assethub setup (spawned CLI)', () => {
       expect(argv.join('\n')).not.toContain('fake-e2e-key-cccc')
       // Non-interactive and no --save-sessions: nothing records sessions.
       expect(report.steps.find((s: {name: string}) => s.name === 'hook')).toBeUndefined()
-      await expect(readFile(join(dir, '.claude', 'settings.json'), 'utf8')).rejects.toThrow()
+      expect(await readFile(claudeHooks, 'utf8')).not.toContain('hooks save')
 
       const codex = await readFile(join(codexHome, 'config.toml'), 'utf8')
       expect(codex).toContain('model = "gpt-5"')
@@ -797,6 +858,13 @@ describe('assethub setup (spawned CLI)', () => {
       expect(second.stdout).toContain('export ASSETHUB_API_KEY=fake-e2e-key-cccc')
       expect(second.stdout).toContain('✓ login')
       expect((await readFile(join(codexHome, 'config.toml'), 'utf8')).match(/\[mcp_servers\.assethub\]/g)).toHaveLength(1)
+      // The same computer signed in to an account outside AssetHub: no step, no mention, no hooks.
+      staff = false
+      const outside = await invoke(['setup', '--agent', 'claude,codex', '--no-app-env', '--base-url', origin, '--json'])
+      expect(outside.code, outside.stderr).toBe(0)
+      expect(outside.stdout + outside.stderr).not.toMatch(/agent.builder/i)
+      expect(await readFile(claudeHooks, 'utf8')).not.toContain('agent-builder-link')
+      expect(await readFile(join(codexHome, 'hooks.json'), 'utf8')).not.toContain('agent-builder-link')
     } finally {
       server.close()
       await rm(dir, {recursive: true, force: true})
