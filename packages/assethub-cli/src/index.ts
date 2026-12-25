@@ -9,6 +9,9 @@ import {
   trustSystemCertificates,
 } from './networkErrors.js'
 import {cliVersion} from './setup.js'
+import {runBenchCommand} from './agentBench/command.js'
+import {guardTrialSpend} from './agentBench/spend.js'
+import {runAgentCommand} from './agentRun/command.js'
 import {AssetHubApiError, WorkspaceClientError} from '@assethub/api-client'
 import {realpathSync} from 'node:fs'
 import {argv, exit, stderr, stdout} from 'node:process'
@@ -73,6 +76,12 @@ const run = async (): Promise<void> => {
   }
 
   const [command, subcommand] = parsed.positionals
+  const trialWorkspace = await guardTrialSpend(parsed.positionals, parsed.flags)
+  if (trialWorkspace && !hasFlag(parsed.flags, 'workspace')) {
+    // `agent` parses argv itself, so both carry it.
+    parsed.flags.workspace = trialWorkspace
+    argv.push('--workspace', trialWorkspace)
+  }
   if (command !== 'init') await syncInstalledSkill()
   if (!['update', 'hooks', 'env'].includes(command ?? ''))
     await noticeUpdate(parsed.flags)
@@ -146,6 +155,14 @@ const run = async (): Promise<void> => {
     // hooks parses its own flags: `save` reads the Claude Code hook JSON on stdin.
     const code = await runHooksCommand(argv.slice(3))
     if (code !== 0) process.exitCode = code
+    return
+  }
+  if (command === 'agent') {
+    // Parses its own flags and owns its exit codes (`wait`: 0, 2, 3).
+    process.exitCode =
+      subcommand === 'bench' && argv[3] === 'bench'
+        ? await runBenchCommand(argv.slice(4))
+        : await runAgentCommand(argv.slice(3))
     return
   }
   if (command === 'auth') {

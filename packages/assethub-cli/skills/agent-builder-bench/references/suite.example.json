@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "id": "golden",
+  "maxCredits": 0,
+  "repeats": 3,
+  "prices": {},
+  "baseline": {
+    "model": "opus",
+    "wording": "plain"
+  },
+  "models": {
+    "opus": {
+      "client": "claude",
+      "model": "claude-opus-5-6"
+    },
+    "astra": {
+      "client": "codex",
+      "model": "gpt-6-astra"
+    }
+  },
+  "wordings": {
+    "plain": "Make this asset by following the saved agent.",
+    "strict": "Follow every step of the saved agent in order. Check each step before you start the next one."
+  },
+  "cases": [
+    {
+      "id": "character",
+      "kind": "character",
+      "agent": {
+        "agentId": "00000000-0000-4000-8000-000000000000",
+        "projectId": "00000000-0000-4000-8000-000000000000",
+        "revision": 1,
+        "private": true
+      },
+      "inputs": [
+        {
+          "file": "character/front.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "reference": "character/accepted.glb",
+      "maxCredits": 0,
+      "rights": {
+        "owner": "Who owns the art",
+        "workspaceId": "00000000-0000-4000-8000-000000000000",
+        "uses": [
+          "benchmark",
+          "send-to-models"
+        ],
+        "confirmedBy": "",
+        "confirmedOn": "2026-12-25"
+      },
+      "acceptance": [
+        {
+          "id": "triangles",
+          "label": "Triangles",
+          "max": 70000
+        },
+        {
+          "id": "failed-look-rules",
+          "label": "Look rules that fail",
+          "max": 3
+        }
+      ]
+    },
+    {
+      "id": "weapon",
+      "kind": "weapon",
+      "agent": {
+        "agentId": "00000000-0000-4000-8000-000000000000",
+        "projectId": "00000000-0000-4000-8000-000000000000",
+        "revision": 1,
+        "private": true
+      },
+      "inputs": [
+        {
+          "file": "weapon/front.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "reference": "weapon/accepted.glb",
+      "maxCredits": 0,
+      "rights": {
+        "owner": "Who owns the art",
+        "workspaceId": "00000000-0000-4000-8000-000000000000",
+        "uses": [
+          "benchmark",
+          "send-to-models"
+        ],
+        "confirmedBy": "",
+        "confirmedOn": "2026-12-25"
+      },
+      "acceptance": [
+        {
+          "id": "triangles",
+          "label": "Triangles",
+          "max": 10000
+        },
+        {
+          "id": "open-edges",
+          "label": "Open edges",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "prop",
+      "kind": "prop",
+      "agent": {
+        "agentId": "00000000-0000-4000-8000-000000000000",
+        "projectId": "00000000-0000-4000-8000-000000000000",
+        "revision": 1,
+        "private": true
+      },
+      "inputs": [
+        {
+          "file": "prop/front.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "reference": "prop/accepted.glb",
+      "maxCredits": 0,
+      "rights": {
+        "owner": "Who owns the art",
+        "workspaceId": "00000000-0000-4000-8000-000000000000",
+        "uses": [
+          "benchmark",
+          "send-to-models"
+        ],
+        "confirmedBy": "",
+        "confirmedOn": "2026-12-25"
+      },
+      "acceptance": [
+        {
+          "id": "triangles",
+          "label": "Triangles",
+          "max": 5000
+        },
+        {
+          "id": "open-edges",
+          "label": "Open edges",
+          "max": 0
+        }
+      ]
+    }
+  ]
+}

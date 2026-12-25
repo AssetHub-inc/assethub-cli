@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `assethub agent list|run|step|note|evaluate|wait|resume|finish` (internal) runs a saved Agent Builder agent from a local coding agent and reports each step to the web. A person approves review steps on the web.
+- `assethub agent bench check|start|submit|compare|report` (internal) repeats a saved agent with fresh coding agents and compares models or wordings. It refuses to start without confirmed rights to the art, a credit limit and acceptance checks, and paid commands inside a trial stop at the trial's budget.
+
 ## CLI 0.1.77
 
 - `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and is recorded afterwards. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.
