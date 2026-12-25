@@ -5,6 +5,10 @@ export const agentRunsPath = '/production/agents/runs'
 export const PICTURES_PER_REPORT = 4
 export const PICTURE_BYTES = 4 * 1024 * 1024
 export const NOTE_LENGTH = 1000
+// A model state: what the 3D model looks like now.
+export const CAPTION_LENGTH = 200
+export const MODEL_BYTES = 12 * 1024 * 1024
+export const STATE_ROUNDS = 200
 export const TITLE_LENGTH = 160
 
 export type Visibility = 'organization' | 'private'
