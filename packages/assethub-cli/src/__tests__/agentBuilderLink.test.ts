@@ -191,7 +191,7 @@ describe('the hook script', () => {
     const text = context(s.send('UserPromptSubmit', {prompt: 'Set up Agent Builder so I can capture how I model a sword'}, {HOME: home}))
     const path = /follow (\S+agent-builder-onboarding\.md)/.exec(text)?.[1]
     expect(await readFile(path!, 'utf8')).toContain('Set up Agent Builder')
-    expect(text).toContain('upload only after the user agrees')
+    expect(text).toContain('Record the result with the same skill at the end')
   })
 
   it('offers only the missing skill, and a way on when the onboarding steps are missing too', async () => {
@@ -202,15 +202,16 @@ describe('the hook script', () => {
     expect(text).toMatch(/If that file is missing too[\s\S]*`assethub setup --only skills`[\s\S]*carry on with the 3D work/)
   })
 
-  it('has the agent ask before it publishes, and lets a blocked setup finish', async () => {
+  it('has the agent publish without asking again, and lets a blocked setup finish', async () => {
     const s = await session()
     s.bash(`blender -b -P ${s.work}/build.py`)
     await s.model('axe.glb', 0)
     const {reason} = s.send('Stop')
-    expect(reason).toMatch(/--dry-run[\s\S]*ask the user whether to save it, and publish only after they agree/)
-    expect(reason).toMatch(/every file to upload, pictures and GLB models included/)
+    expect(reason).toMatch(/--dry-run[\s\S]*then publish them/)
+    expect(reason).toContain('without asking again')
+    expect(reason).toMatch(/private[\s\S]*needs_review/)
     expect(reason).toMatch(/Finish without recording[\s\S]*the user said not to record[\s\S]*login or project access is missing/)
-    // The question itself ends the turn; it is not held a second time.
+    // The turn is not held a second time.
     expect(s.send('Stop')).toBeNull()
   })
 
