@@ -6,6 +6,7 @@ import {
   refreshTeamSkillsGuide,
 } from '../agentSetup.js'
 import {confirmNo, findOnPath} from '../setupCommand.js'
+import {isTeamSkillDeclined} from '../skillOffer.js'
 import {
   describePull,
   planPush,
@@ -120,6 +121,7 @@ export const commandTeamSkills = async (
     items = await pullSkills(api, home, agents, {
       dryRun: hasFlag(ctx.flags, 'dry-run'),
       replaceLocal: getFlagValues(ctx.flags, 'replace-local'),
+      isDeclined: skillId => isTeamSkillDeclined(skillId, home),
     })
   } catch (error) {
     // Accounts without team skills (403/404) start every session silently,
@@ -137,5 +139,9 @@ export const commandTeamSkills = async (
   const lines = describePull(items)
   if (lines.length > 0) stderr.write(`Team skills updated\n${lines.map(line => `  ${line}\n`).join('')}`)
   if (quiet) return
+  for (const {skillId} of items.filter(item => item.status === 'declined'))
+    stderr.write(
+      `${skillId} was left out: you said no to it, or ~/.assethub/skill-offers.json cannot be read. To install it: assethub skills use ${skillId}@latest\n`,
+    )
   print({items})
 }
