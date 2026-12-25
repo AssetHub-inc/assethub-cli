@@ -7,6 +7,9 @@
  *                   remind once when modelling starts before a pull.
  * Stop              hold the turn once when new models are not recorded yet.
  *
+ * While an `assethub agent run` is open in this folder the two "read first"
+ * reminders are skipped: the run already carries its steps.
+ *
  * `assethub setup` copies this file to ~/.assethub/hooks for AssetHub accounts.
  * It runs after every shell command, so it stays a dependency-free script
  * instead of a CLI command. It never uploads anything itself: the agent records
@@ -24,6 +27,7 @@ const KEEP_DAYS = 14
 const MAX_PROMPT = 2000
 const MAX_DEPTH = 3
 const MAX_ENTRIES = 5000
+const RUN_OPEN_MS = 24 * 3600_000
 
 const ASSET = /3D|３D|モデル|モデリング|メッシュ|キャラ|衣装|服|鎧|武器|剣|斧|盾|槍|小物|アセット|\b(character|outfit|armou?r|prop|weapon|sword|axe|shield|mesh|3d model)\b/i
 const MAKE = /作って|作り直|作成|制作|再制作|モデリングして|改善|直して|やり直|仕上げ|リトポ|\b(model|remake|sculpt|retopo\w*|build|make|create)\b/i
@@ -130,6 +134,23 @@ function newModels(dirs, since) {
   return [...found].sort((a, b) => b[1] - a[1]).map(([path]) => path)
 }
 
+function inOpenRun(cwd) {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    const runs = join(dir, '.assethub', 'runs')
+    let names = []
+    try {
+      names = readdirSync(runs)
+    } catch {}
+    for (const name of names) {
+      try {
+        const run = JSON.parse(readFileSync(join(runs, name, 'run.json'), 'utf8'))
+        if ((run.status === 'running' || run.status === 'waiting') && Date.now() - Date.parse(run.updatedAt) < RUN_OPEN_MS) return true
+      } catch {}
+    }
+    if (dirname(dir) === dir) return false
+  }
+}
+
 const reply = output => process.stdout.write(JSON.stringify(output))
 const remind = (event, text) => reply({hookSpecificOutput: {hookEventName: event, additionalContext: text}})
 
@@ -142,6 +163,7 @@ function onPrompt(id, data) {
   const text = String(data.prompt ?? '')
   if (state.has('reminded') || state.has('read')) return
   if (text.length > MAX_PROMPT || !ASSET.test(text) || !MAKE.test(text) || SOFTWARE.test(text)) return
+  if (inOpenRun(data.cwd || process.cwd())) return
   note(id, {kind: 'reminded'})
   remind('UserPromptSubmit', readFirst)
 }
@@ -159,7 +181,7 @@ function onTool(id, data) {
   if (modelling || dirs.length) note(id, {kind: modelling ? 'modelling' : 'folders', dirs})
   if (!modelling) return
   const state = load(id)
-  if (state.has('read') || state.has('reminded')) return
+  if (state.has('read') || state.has('reminded') || inOpenRun(data.cwd || process.cwd())) return
   note(id, {kind: 'reminded'})
   remind('PostToolUse', readFirst)
 }

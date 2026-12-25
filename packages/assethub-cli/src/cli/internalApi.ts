@@ -1,8 +1,9 @@
 import {
+  AssetHubApiError,
   type ApiErrorPayload,
   type ApiSuccess,
-  AssetHubApiError,
 } from '@assethub/api-client'
+
 import {print} from './args.js'
 import type {CommandContext} from './types.js'
 
@@ -30,12 +31,13 @@ export const CALLER_ERROR_STATUSES = new Set([400, 401, 403, 404, 409, 410, 422]
  * canvas is missing — from here the two cases are genuinely indistinguishable,
  * which is the point.
  */
-
 export const internalV2Request = async <T>(
-  ctx: CommandContext,
+  ctx: Pick<CommandContext, 'auth'>,
   method: 'GET' | 'POST',
   path: string,
+  /** Sent as JSON; bytes are sent as they are. */
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> => {
   const baseUrl = ctx.auth.baseUrl.replace(/\/+$/, '')
   const response = await fetch(`${baseUrl}/api/v2${path}`, {
@@ -45,9 +47,18 @@ export const internalV2Request = async <T>(
       ...(ctx.auth.workspaceId
         ? {'X-AssetHub-Workspace': ctx.auth.workspaceId}
         : {}),
-      'Content-Type': 'application/json',
+      'Content-Type':
+        body instanceof Uint8Array
+          ? 'application/octet-stream'
+          : 'application/json',
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body:
+      body instanceof Uint8Array
+        ? (body as Uint8Array<ArrayBuffer>)
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
+    signal,
   })
   const payload = (await response.json().catch(() => ({}))) as
     | ApiSuccess<T>
@@ -93,5 +104,3 @@ export const runInternalCommand = async (
     throw error
   }
 }
-
-/* ─── Canvas → artifact-graph export ─────────────────────────────────── */
