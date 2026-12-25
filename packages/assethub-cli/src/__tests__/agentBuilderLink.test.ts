@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
+import {installSkill} from '../agentSetup.js'
 import {
   agentBuilderHookPath,
   linkAgentBuilder,
@@ -182,6 +183,35 @@ describe('the hook script', () => {
     expect(s.send('Stop')).toBeNull()
     await s.model('delivery/axe.fbx', -30)
     expect(s.send('Stop').decision).toBe('block')
+  })
+
+  it('points to the onboarding steps where setup installs them', async () => {
+    await installSkill({root: home, version: '9.9.9', dryRun: false})
+    const s = await session()
+    const text = context(s.send('UserPromptSubmit', {prompt: 'Set up Agent Builder so I can capture how I model a sword'}, {HOME: home}))
+    const path = /follow (\S+agent-builder-onboarding\.md)/.exec(text)?.[1]
+    expect(await readFile(path!, 'utf8')).toContain('Set up Agent Builder')
+    expect(text).toContain('upload only after the user agrees')
+  })
+
+  it('offers only the missing skill, and a way on when the onboarding steps are missing too', async () => {
+    const s = await session()
+    const text = context(s.prompt('Please model a new sword from this concept'))
+    expect(text).toMatch(/ask before installing only that skill with `assethub skills use agent-builder-production@latest`; never run that over an existing folder/)
+    expect(text).not.toContain('skills pull')
+    expect(text).toMatch(/If that file is missing too[\s\S]*`assethub setup --only skills`[\s\S]*carry on with the 3D work/)
+  })
+
+  it('has the agent ask before it publishes, and lets a blocked setup finish', async () => {
+    const s = await session()
+    s.bash(`blender -b -P ${s.work}/build.py`)
+    await s.model('axe.glb', 0)
+    const {reason} = s.send('Stop')
+    expect(reason).toMatch(/--dry-run[\s\S]*ask the user whether to save it, and publish only after they agree/)
+    expect(reason).toMatch(/every file to upload, pictures and GLB models included/)
+    expect(reason).toMatch(/Finish without recording[\s\S]*the user said not to record[\s\S]*login or project access is missing/)
+    // The question itself ends the turn; it is not held a second time.
+    expect(s.send('Stop')).toBeNull()
   })
 
   it('counts a verified publish as recorded, but not a dry run', async () => {
