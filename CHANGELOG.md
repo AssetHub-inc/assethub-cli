@@ -2,7 +2,7 @@
 
 ## CLI 0.1.77
 
-- `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and offers to record the result afterwards; nothing is uploaded before the person agrees. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.
+- `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and is recorded afterwards, privately and marked `needs_review`. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.
 - The bundled `assethub` skill guides Agent Builder setup and process capture, also when the account, CLI, MCP or `agent-builder-production` skill is missing.
 
 ## CLI 0.1.76
