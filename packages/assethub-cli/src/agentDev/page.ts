@@ -37,7 +37,7 @@ export const PAGE_HTML = `<!doctype html>
       <h2 id="strip-title">Tool calls</h2>
       <div class="legend"><span><i class="mark" data-state="done"></i>Done</span><span><i class="mark" data-state="failed"></i>Failed</span><span><i class="mark" data-state="running"></i>Running</span><span><i class="mark" data-state="no-result"></i>No result</span></div>
     </div>
-    <div id="strip" class="strip" role="group" aria-labelledby="strip-title"></div>
+    <div id="strip" class="strip" role="toolbar" aria-labelledby="strip-title"></div>
   </section>
   <div class="controls">
     <label><input type="checkbox" id="failures-only"> Failures only</label>

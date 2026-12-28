@@ -172,6 +172,43 @@ const stopFollowing = (): void => {
   ;(byId('follow') as HTMLInputElement).checked = false
 }
 
+// The strip is one tab stop, even as calls arrive. The timeline remains
+// independently accessible through the summaries of the individual calls.
+const setupStrip = (): void => {
+  const strip = byId('strip')
+  strip.addEventListener('focusin', event => {
+    const mark = event.target
+    if (!(mark instanceof HTMLButtonElement)) return
+    const previous = strip.querySelector<HTMLButtonElement>('button[tabindex="0"]')
+    if (previous && previous !== mark) previous.tabIndex = -1
+    mark.tabIndex = 0
+  })
+  strip.addEventListener('keydown', event => {
+    const mark = event.target
+    if (!(mark instanceof HTMLButtonElement) || event.altKey || event.metaKey || event.ctrlKey) return
+    let next: Element | null
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = mark.previousElementSibling ?? strip.lastElementChild
+        break
+      case 'ArrowRight':
+        next = mark.nextElementSibling ?? strip.firstElementChild
+        break
+      case 'Home':
+        next = strip.firstElementChild
+        break
+      case 'End':
+        next = strip.lastElementChild
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    stopFollowing()
+    if (next instanceof HTMLButtonElement) next.focus()
+  })
+}
+
 const showMark = (item: TimelineItem): void => {
   if (!item.tool) return
   let mark = markElements.get(item)
@@ -181,6 +218,7 @@ const showMark = (item: TimelineItem): void => {
     mark = document.createElement('button')
     mark.setAttribute('type', 'button')
     mark.className = 'mark'
+    mark.tabIndex = markElements.size ? -1 : 0
     mark.addEventListener('click', () => {
       setFilter(false)
       stopFollowing()
@@ -192,6 +230,11 @@ const showMark = (item: TimelineItem): void => {
     byId('strip').append(mark)
     if (markElements.size > MAX_STRIP_MARKS) {
       const [oldest, element] = markElements.entries().next().value as [TimelineItem, HTMLElement]
+      const successor = element.nextElementSibling
+      if (element.tabIndex === 0 && successor instanceof HTMLButtonElement) {
+        if (document.activeElement === element) successor.focus({preventScroll: true})
+        else successor.tabIndex = 0
+      }
       element.remove()
       markElements.delete(oldest)
     }
@@ -265,6 +308,7 @@ const onEvent = ({event, data}: {event: string; data: unknown}): void => {
 const start = async (): Promise<void> => {
   const failures = byId('failures-only') as HTMLInputElement
   failures.addEventListener('change', () => setFilter(failures.checked))
+  setupStrip()
   // Reading back up the page turns following off; it must not pull away.
   window.addEventListener('wheel', event => {
     if (event.deltaY < 0) stopFollowing()
