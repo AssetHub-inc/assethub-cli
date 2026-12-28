@@ -266,6 +266,36 @@ explicit overrides. `auth logout` removes the selected saved profile (or the
 saved default); environment credentials remain under your shell’s control.
 Diagnostics omit API keys and raw server error bodies.
 
+## Watching an agent session locally
+
+```sh
+assethub agent dev                                 # choose a session started in this folder
+assethub agent dev --client codex                  # list only Codex sessions (or claude)
+assethub agent dev --file <transcript.jsonl>       # name the transcript yourself
+assethub agent dev --file <transcript.jsonl> --yes --no-open   # agree up front, only print the link
+```
+
+`agent dev` records one Claude Code or Codex session and shows its prompts,
+replies, tool calls and failures live in your browser. It needs no AssetHub
+login, hooks or MCP setup.
+
+- **It asks first.** It names the one session and what will be copied, and
+  records nothing until you agree. Without a terminal it needs both `--file` and
+  `--yes`.
+- **This command uploads nothing.** Session hooks are separate: if you set them
+  up with `assethub hooks`, they can still upload the same session, and
+  `agent dev` does not change them.
+- **The recording stays on this computer**, in `~/.assethub/agent-dev`, readable
+  only by your user account, until you delete it. Recognised secrets are masked
+  before anything is saved, but masking cannot catch everything.
+- **The page is served on `127.0.0.1` only.** Its link carries a key that works
+  while the command runs, so keep it private. A page that loses its connection
+  reconnects and continues where it was.
+
+Press Ctrl+C to stop. Running it again on the same session continues the
+recording. If the session has only just started and its transcript is still
+empty, add `--client claude|codex` to `--file`.
+
 ## Updating the CLI
 
 ```sh

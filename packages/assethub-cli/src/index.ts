@@ -14,6 +14,7 @@ import {realpathSync} from 'node:fs'
 import {argv, exit, stderr, stdout} from 'node:process'
 import tls from 'node:tls'
 import {fileURLToPath} from 'node:url'
+import {commandAgentDev, stopActiveAgentDev} from './agentDev/command.js'
 import {hasFlag, parseArgs, print} from './cli/args.js'
 import {createContext} from './cli/auth.js'
 import {usage} from './cli/usage.js'
@@ -62,6 +63,12 @@ export {commandSetup} from './commands/setup.js'
 export {commandSkills} from './commands/skills.js'
 
 const run = async (): Promise<void> => {
+  // Local only: before the skill sync and the update check, and without a login.
+  // Only `agent dev`: every other `agent` command takes the usual path below.
+  if (argv[2] === 'agent' && argv[3] === 'dev') {
+    await commandAgentDev(argv.slice(4))
+    return
+  }
   const parsed = parseArgs(argv.slice(2))
   if (hasFlag(parsed.flags, 'version')) {
     stdout.write(`${await cliVersion()}\n`)
@@ -258,7 +265,7 @@ const isMainModule = (() => {
 if (isMainModule) {
   trustSystemCertificates(tls)
   process.on('SIGINT', () => {
-    if (abortActiveLocalMeshReview()) return
+    if (abortActiveLocalMeshReview() || stopActiveAgentDev()) return
     print({
       error: {
         code: 'INTERRUPTED',

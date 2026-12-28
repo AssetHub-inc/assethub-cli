@@ -10,6 +10,7 @@ Usage:
   assethub env load [--profile <name>]
   assethub update [--check] [--dry-run] [--yes]   (once a day a newer version installs itself in the background; turn off: setup --no-auto-update or ASSETHUB_NO_AUTO_UPDATE=1)
   assethub doctor [--mcp] [--setup [--agent <name>...] [--project]] [--profile <name>] [--timeout-ms <n>]
+  assethub agent dev [--file <transcript.jsonl> [--yes]] [--client claude|codex] [--no-open]   (watch one Claude Code or Codex session live in the browser; asks before recording; no login, and this command uploads nothing, but session hooks you set up separately still can)
   assethub mcp tools [tool-name] [--account] [--profile <name>] [--timeout-ms <n>]
   assethub mcp config --client cursor|codex [--account] [--base-url <url>]
   assethub auth login [--no-browser] [--base-url <url>] [--profile <name>]   (approve in the browser; mints a workspace API key)
