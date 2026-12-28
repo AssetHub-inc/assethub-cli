@@ -94,6 +94,17 @@ afterEach(async () => {
 })
 
 describe('page', () => {
+  it('serves a trusted host presentation with the original transport and access checks', async () => {
+    await start({viewer: {html: '<main>Host</main>', script: 'import "/connection.js"', style: 'main {color:teal}'}})
+    const page = await send('/')
+    expect(page.body).toBe('<main>Host</main>')
+    expect(page.headers['content-security-policy']).toContain("connect-src 'self'")
+    expect((await send('/viewer.js')).body).toBe('import "/connection.js"')
+    expect((await send('/style.css')).body).toBe('main {color:teal}')
+    expect((await send('/connection.js')).body).toContain('followActivity')
+    expect((await send('/api/stream')).status).toBe(401)
+  })
+
   it('serves the page and every script it loads, without any secret or activity', async () => {
     const from = await start()
     add('private reply')
@@ -171,6 +182,47 @@ describe('authorization', () => {
 })
 
 describe('stream', () => {
+  it('does not read the log again after the final partial page', async () => {
+    const reads: number[] = []
+    const from = await start({store: {after: (seq, limit) => {
+      reads.push(seq)
+      return activities.filter(row => row.seq > seq).slice(0, limit)
+    }}})
+    add(...Array.from({length: 201}, (_, n) => String(n)))
+    const page = follow(from)
+    await until(() => page.named('status').length === 1, 'the complete update')
+    expect(reads).toEqual([0, 200])
+    expect(page.texts()).toHaveLength(201)
+  })
+
+  it('bounds retries even when each short connection repeats its greeting', async () => {
+    let attempts = 0
+    const states: ConnectionState[] = []
+    await followActivity({
+      token: 'synthetic', firstRetryMs: 0, onState: state => states.push(state), onEvent: () => {},
+      fetchImpl: async () => {
+        attempts++
+        return new Response('event: session\ndata: {}\n\n')
+      },
+    })
+    expect(attempts).toBe(8)
+    expect(states.at(-1)).toBe('disconnected')
+  })
+
+  it('cancels a pending reconnection without waiting out the backoff', async () => {
+    const controller = new AbortController()
+    const states: ConnectionState[] = []
+    await followActivity({
+      token: 'synthetic', signal: controller.signal, firstRetryMs: 15_000, onEvent: () => {},
+      onState: state => {
+        states.push(state)
+        if (state === 'reconnecting') queueMicrotask(() => controller.abort())
+      },
+      fetchImpl: async () => new Response(null, {status: 503}),
+    })
+    expect(states).toEqual(['connecting', 'reconnecting'])
+  })
+
   it('sends the session, what is recorded, and then what is new', async () => {
     const from = await start()
     // More than one batch, and text that looks like an event.

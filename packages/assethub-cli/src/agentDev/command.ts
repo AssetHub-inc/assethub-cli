@@ -13,8 +13,11 @@ import {confirmNo, promptLine} from '../setupCommand.js'
 import {clip, sanitizeText} from './activity.js'
 import {type TranscriptFile, discoverTranscripts, inspectTranscript} from './discover.js'
 import {createRecorder} from './recorder.js'
-import {startActivityServer} from './server.js'
+import {type ActivityViewer, startActivityServer} from './server.js'
 import {agentDevRoot, openActivityStore} from './store.js'
+
+/** Increment when the served connection, timeline or event contract becomes incompatible. */
+export const AGENT_DEV_VIEWER_PROTOCOL = 1
 
 export type AgentDevDeps = {
   home?: string
@@ -29,6 +32,8 @@ export type AgentDevDeps = {
   writeLink?: (text: string) => void
   /** Folder with the compiled viewer scripts; the tests point it at dist. */
   scriptDir?: string
+  /** A trusted host may supply its own built presentation. Never read this from a transcript or the working directory. */
+  viewer?: ActivityViewer
 }
 
 export const AGENT_DEV_USAGE = `Usage: assethub agent dev [--file <transcript.jsonl> [--yes]] [--client claude|codex] [--no-open]
@@ -125,14 +130,22 @@ const recordAndShow = async (
     writeLink: (text: string) => void
     signal: AbortSignal
   },
-  deps: Pick<AgentDevDeps, 'openBrowser' | 'scriptDir'>,
+  deps: Pick<AgentDevDeps, 'openBrowser' | 'scriptDir' | 'viewer'>,
 ): Promise<void> => {
-  const store = await openActivityStore({home, client: transcript.client, transcriptPath: transcript.path})
+  const store = await openActivityStore({
+    home,
+    client: transcript.client,
+    transcriptPath: transcript.path,
+    fileId: transcript.fileId,
+  })
   try {
+    if (signal.aborted) return
     let update = (): void => {}
     const recorder = createRecorder({
       path: transcript.path,
       client: transcript.client,
+      expectedFileId: transcript.fileId,
+      sessionId: transcript.sessionId,
       store,
       onChange: () => update(),
     })
@@ -141,6 +154,7 @@ const recordAndShow = async (
       store,
       status: recorder.status,
       scriptDir: deps.scriptDir,
+      viewer: deps.viewer,
       session: {
         client: transcript.client,
         ...(transcript.sessionId ? {sessionId: clip(sanitizeText(transcript.sessionId), 100).text} : {}),
@@ -149,6 +163,7 @@ const recordAndShow = async (
     })
     update = server.update
     try {
+      if (signal.aborted) return
       recorder.start()
       write(
         open
@@ -157,7 +172,7 @@ const recordAndShow = async (
       )
       writeLink(`${server.url}\n`)
       write('Keep the link private: it shows this session while the command runs.\nPress Ctrl+C to stop.\n')
-      if (open) await Promise.resolve((deps.openBrowser ?? openInBrowser)(server.launchUrl)).catch(() => {})
+      if (open && !signal.aborted) await Promise.resolve((deps.openBrowser ?? openInBrowser)(server.launchUrl)).catch(() => {})
       if (!signal.aborted) await new Promise<void>(done => signal.addEventListener('abort', () => done(), {once: true}))
     } finally {
       await recorder.stop()

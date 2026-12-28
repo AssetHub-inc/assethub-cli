@@ -19,6 +19,9 @@ import type {ActivityStore} from './store.js'
 
 export type SessionInfo = {client: 'claude' | 'codex'; sessionId?: string; project?: string}
 
+/** Static assets supplied by the embedding application at startup, never by HTTP. */
+export type ActivityViewer = Readonly<{html: string; style: string; script: string}>
+
 export type ActivityServer = {
   origin: string
   /** Reusable link, for the person at the terminal. */
@@ -69,17 +72,20 @@ export const startActivityServer = async (options: {
   status: () => RecorderStatus
   /** Folder with the compiled viewer scripts; the tests point it at dist. */
   scriptDir?: string
+  viewer?: ActivityViewer
   heartbeatMs?: number
   now?: () => number
 }): Promise<ActivityServer> => {
   const now = options.now ?? Date.now
   const scriptDir = options.scriptDir ?? fileURLToPath(new URL('.', import.meta.url))
   const assets = new Map<string, {type: string; body: string}>([
-    ['/', {type: 'text/html; charset=utf-8', body: PAGE_HTML}],
-    ['/style.css', {type: 'text/css; charset=utf-8', body: PAGE_STYLE}],
+    ['/', {type: 'text/html; charset=utf-8', body: options.viewer?.html ?? PAGE_HTML}],
+    ['/style.css', {type: 'text/css; charset=utf-8', body: options.viewer?.style ?? PAGE_STYLE}],
   ])
-  for (const name of SCRIPTS)
-    assets.set(`/${name}`, {type: 'text/javascript; charset=utf-8', body: await readFile(`${scriptDir}/${name}`, 'utf8')})
+  for (const name of SCRIPTS) {
+    const body = name === 'viewer.js' && options.viewer ? options.viewer.script : await readFile(`${scriptDir}/${name}`, 'utf8')
+    assets.set(`/${name}`, {type: 'text/javascript; charset=utf-8', body})
+  }
 
   const token = newSecret()
   let launchCode: string | undefined = newSecret()
@@ -123,7 +129,9 @@ export const startActivityServer = async (options: {
         if (activities.length > 0) {
           seq = activities[activities.length - 1].seq
           send('activity', activities, `${epoch}.${seq}`)
-          continue
+          // The synchronous SELECT and write have no intervening appends.
+          // A short batch has already reached the end of the current log.
+          if (activities.length === BATCH || blocked) continue
         }
         const next = JSON.stringify(status)
         if (next !== sentStatus) {

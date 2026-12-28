@@ -56,6 +56,15 @@ describe('Claude Code activity', () => {
 })
 
 describe('Codex activity', () => {
+  it('detects a failed Codex result after an image or another text block', () => {
+    const result = fromCodex(x.result('c1', [
+      {type: 'input_image', image_url: 'data:image/png;base64,AA=='},
+      {type: 'input_text', text: 'Rendering'},
+      {type: 'input_text', text: 'Exit code: 2\nOutput:\nMissing file'},
+    ]))
+    expect(result[0]).toMatchObject({kind: 'result', toolId: 'c1', failed: true})
+  })
+
   it('reads prompts, replies, tool calls and results, and drops its context', () => {
     expect(
       fromCodex(

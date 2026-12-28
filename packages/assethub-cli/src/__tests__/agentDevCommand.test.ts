@@ -11,6 +11,8 @@ import type {RecordedActivity} from '../agentDev/activity.js'
 import {type AgentDevDeps, commandAgentDev, stopActiveAgentDev} from '../agentDev/command.js'
 import {type ConnectionState, followActivity, obtainToken} from '../agentDev/connection.js'
 import {claudeProjectSlug} from '../agentDev/discover.js'
+import * as activityServer from '../agentDev/server.js'
+import * as activityStore from '../agentDev/store.js'
 import {SCRIPT_DIR, SECRET, claude, codex, jsonl, until} from './agentDevFixtures.js'
 
 const CLI = fileURLToPath(new URL('../../dist/index.js', import.meta.url))
@@ -88,6 +90,42 @@ afterEach(async () => {
 })
 
 describe('consent', () => {
+  it('does not start a viewer if the person stops while opening storage', async () => {
+    const open = activityStore.openActivityStore
+    vi.spyOn(activityStore, 'openActivityStore').mockImplementationOnce(async options => {
+      const store = await open(options)
+      stopActiveAgentDev()
+      return store
+    })
+    const server = vi.spyOn(activityServer, 'startActivityServer')
+    const command = run(['--file', path, '--yes'])
+    await command.done
+    expect(server).not.toHaveBeenCalled()
+    expect(command.opened).toEqual([])
+    expect(command.links).toEqual([])
+  })
+
+  it('closes the server without recording or opening a link if stopped while binding', async () => {
+    const start = activityServer.startActivityServer
+    const close = vi.fn()
+    vi.spyOn(activityServer, 'startActivityServer').mockImplementationOnce(async options => {
+      const server = await start(options)
+      stopActiveAgentDev()
+      return {
+        ...server,
+        close: async () => {
+          close()
+          await server.close()
+        },
+      }
+    })
+    const command = run(['--file', path, '--yes'])
+    await command.done
+    expect(close).toHaveBeenCalledOnce()
+    expect(command.opened).toEqual([])
+    expect(command.links).toEqual([])
+  })
+
   it.each<[string[], AgentDevDeps, string]>([
     [['--file', 'session.jsonl'], {interactive: false}, 'needs your agreement'],
     [[], {interactive: false}, 'needs your agreement'],

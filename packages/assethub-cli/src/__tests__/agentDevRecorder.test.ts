@@ -95,6 +95,51 @@ describe('recording', () => {
   const c = claude('/work/app')
   const x = codex('/work/app')
 
+  it('reads the locked cursor once across polls and concurrent page updates', async () => {
+    await put(path, jsonl(c.prompt('ready')))
+    const to = await open()
+    const position = vi.spyOn(to, 'position')
+    const recorder = record(to)
+    await recorder.poll()
+    await appendFile(path, 'invalid line\n')
+    await recorder.poll()
+    await recorder.poll()
+    for (let i = 0; i < 16; i++) expect(recorder.status().skipped).toBe(1)
+    expect(position).toHaveBeenCalledOnce()
+  })
+
+  it.each(['claude', 'codex'] as const)('pauses if a different %s session is appended to the selected file', async client => {
+    const first = client === 'codex' ? [x.meta(), x.prompt('mine')] : [c.prompt('mine')]
+    const other = client === 'codex' ? [codex(cwd, 'other').meta(), x.reply('private')] : [claude(cwd, 'other').reply('private')]
+    await put(path, jsonl(...first))
+    const to = await open(client)
+    const recorder = record(to, {client})
+    await recorder.poll()
+    await appendFile(path, jsonl(...other))
+    await recorder.poll()
+    await recorder.poll()
+    expect(recorder.status().state).toBe('paused')
+    expect(texts(to)).toEqual(['mine'])
+  })
+
+  it.each(['rename', 'rewrite', 'symlink'] as const)('never follows a %s to another transcript after consent', async change => {
+    await put(path, jsonl(c.prompt('mine')))
+    const {fileId, sessionId} = await inspectTranscript(path)
+    const to = await open()
+    const recorder = createRecorder({path, client: 'claude', expectedFileId: fileId, sessionId, store: to, onChange: () => {}})
+    await recorder.poll()
+    const next = await put(`${path}.new`, jsonl(c.prompt('different')))
+    if (change === 'rename') await rename(next, path)
+    if (change === 'rewrite') await writeFile(path, jsonl(c.prompt('different')))
+    if (change === 'symlink') {
+      await rename(path, `${path}.old`)
+      await symlink(next, path)
+    }
+    await recorder.poll()
+    expect(recorder.status().state).toBe('paused')
+    expect(texts(to)).toEqual(['mine'])
+  })
+
   it.each(['claude', 'codex'] as const)('records a growing %s session', async client => {
     const s = client === 'claude' ? c : x
     await writeFile(path, jsonl(s.prompt('one')))

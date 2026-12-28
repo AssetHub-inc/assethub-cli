@@ -35,6 +35,7 @@ const CONNECTION_LABEL: Record<ConnectionState, string> = {
   connecting: 'Connecting…',
   live: 'Live',
   reconnecting: 'Disconnected. Retrying…',
+  disconnected: 'Connection lost',
   stopped: 'Recording stopped',
   denied: 'Not authorized',
 }
@@ -42,6 +43,7 @@ const CONNECTION_LABEL: Record<ConnectionState, string> = {
 const RECORDER_LABEL: Record<RecorderStatus['state'], string> = {
   reading: 'Reading the session so far…',
   watching: 'Live',
+  paused: 'Source changed or unavailable. Restart to choose a session.',
   missing: 'Transcript file not found. Waiting for it…',
   unreadable: 'Transcript cannot be read. Retrying…',
   'not-saved': 'Activity cannot be saved. Retrying…',
@@ -69,18 +71,20 @@ const showStatus = (): void => {
   const troubled = connection === 'live' && recorder !== undefined && recorder.state !== 'watching' && recorder.state !== 'reading'
   const label = connection === 'live' && recorder ? RECORDER_LABEL[recorder.state] : CONNECTION_LABEL[connection]
   const status = byId('status')
-  status.dataset.tone = troubled || connection === 'reconnecting' || connection === 'denied' ? 'warning' : connection === 'live' ? 'good' : 'idle'
+  status.dataset.tone = troubled || ['reconnecting', 'disconnected', 'denied'].includes(connection) ? 'warning' : connection === 'live' ? 'good' : 'idle'
   // Rewritten only when it changes, so a screen reader is not interrupted.
   if (byId('status-text').textContent !== label) byId('status-text').textContent = label
   const skipped = recorder?.skipped ?? 0
   byId('skipped').hidden = skipped === 0
   byId('skipped').textContent = `${skipped} transcript ${skipped === 1 ? 'line' : 'lines'} could not be read and ${skipped === 1 ? 'was' : 'were'} skipped.`
   const help = byId('help')
-  help.hidden = connection !== 'denied' && connection !== 'stopped'
+  help.hidden = !['denied', 'stopped', 'disconnected'].includes(connection)
   help.textContent =
     connection === 'denied'
       ? 'This link was already used or has expired. Open the link printed in your terminal.'
-      : 'Recording has stopped. Run assethub agent dev again to continue. What is shown here stays until you close or reload this page.'
+      : connection === 'disconnected'
+        ? 'Reconnection paused. Check the terminal and reload this page to try again.'
+        : 'Recording has stopped. Run assethub agent dev again to continue. What is shown here stays until you close or reload this page.'
 }
 
 const showTotals = (): void => {
@@ -107,8 +111,9 @@ const renderTool = (item: TimelineItem, element: HTMLElement): void => {
   const {activity, tool} = item
   if (!tool) return
   element.dataset.state = tool.state
-  const summary = make('summary')
-  summary.append(
+  // The details summary owns keyboard focus. Keep it mounted across live updates.
+  const summary = element.querySelector('summary') ?? make('summary')
+  summary.replaceChildren(
     make('span', 'state', TOOL_LABEL[tool.state]),
     make('span', 'tool-name', activity.toolName),
     make('span', 'tool-title', activity.title),
@@ -126,7 +131,10 @@ const renderTool = (item: TimelineItem, element: HTMLElement): void => {
     fill()
     if ((element as HTMLDetailsElement).open) stopFollowing()
   }
-  element.replaceChildren(summary, body)
+  if (!summary.parentElement) element.append(summary)
+  const previous = element.querySelector('.tool-body')
+  if (previous) previous.replaceWith(body)
+  else element.append(body)
   fill()
 }
 
@@ -170,11 +178,15 @@ const showMark = (item: TimelineItem): void => {
   if (!mark) {
     // Its call left the strip already.
     if (item.tool.state !== 'running') return
-    mark = make('span', 'mark')
+    mark = document.createElement('button')
+    mark.setAttribute('type', 'button')
+    mark.className = 'mark'
     mark.addEventListener('click', () => {
       setFilter(false)
       stopFollowing()
-      itemElements.get(item)?.scrollIntoView({block: 'center'})
+      const row = itemElements.get(item)
+      row?.scrollIntoView({block: 'center'})
+      row?.querySelector('summary')?.focus({preventScroll: true})
     })
     markElements.set(item, mark)
     byId('strip').append(mark)
@@ -186,6 +198,7 @@ const showMark = (item: TimelineItem): void => {
   }
   mark.dataset.state = item.tool.state
   mark.title = `${item.activity.toolName}: ${TOOL_LABEL[item.tool.state]}`
+  mark.setAttribute('aria-label', `Go to call ${item.activity.seq}, ${mark.title}`)
 }
 
 const addActivities = (activities: RecordedActivity[]): void => {

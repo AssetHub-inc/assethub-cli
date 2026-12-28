@@ -63,10 +63,11 @@ export const openActivityStore = async (options: {
   client: HookClient
   /** Resolved path of the transcript; only its hash is stored. */
   transcriptPath: string
+  fileId?: string
 }): Promise<ActivityStore> => {
   const root = agentDevRoot(options.home)
   await ensurePrivateDir(root)
-  const key = createHash('sha256').update(options.transcriptPath).digest('hex').slice(0, 32)
+  const key = createHash('sha256').update(options.transcriptPath).update('\0').update(options.fileId ?? '').digest('hex').slice(0, 32)
   const path = join(root, `${options.client}-${key}.sqlite`)
   // SQLite would create the file with the default mode; it copies this one to its journal.
   await (await open(path, 'a', PRIVATE_FILE_MODE)).close()

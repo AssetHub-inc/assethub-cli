@@ -187,7 +187,7 @@ const claim = (paths, token) => {
   }
 }
 
-const start = async () => {
+const start = async (noOpen = false) => {
   const session = currentSession()
   const paths = statePaths(session)
   if (isRunning(paths)) return print({status: 'already_running'})
@@ -213,7 +213,9 @@ const start = async () => {
     const output = openSync(paths.output, 'wx', 0o600)
     let failure
     try {
-      child = spawn(file, [...args, 'agent', 'dev', '--file', transcript, '--client', session.client, '--yes'], {
+      const preview = [...args, 'agent', 'dev', '--file', transcript, '--client', session.client, '--yes']
+      if (noOpen) preview.push('--no-open')
+      child = spawn(file, preview, {
         stdio: ['ignore', output, output],
         windowsHide: true,
       })
@@ -283,9 +285,12 @@ const main = async ([command, ...rest]) => {
     return print({status: 'ready'})
   }
   // The flag is the caller's statement that the person agreed; nothing here can check it.
-  if (command === 'start' && rest.length === 1 && rest[0] === '--agreed') return start()
+  if (command === 'start' && rest[0] === '--agreed') {
+    if (rest.length === 1) return start()
+    if (rest.length === 2 && rest[1] === '--no-open') return start(true)
+  }
   if (command === 'stop' && rest.length === 0) return stop()
-  throw new Error('Use: live-preview.mjs check | start --agreed | stop. Start only after the person agreed to record this session.')
+  throw new Error('Use: live-preview.mjs check | start --agreed [--no-open] | stop. Start only after the person agreed to record this session.')
 }
 
 main(process.argv.slice(2)).catch(error => {

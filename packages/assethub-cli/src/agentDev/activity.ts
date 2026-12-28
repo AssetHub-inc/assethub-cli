@@ -124,7 +124,7 @@ const CODEX_EXIT_CODE = /^(?:Exit code:|Process exited with code) (-?\d+)\s*$/m
 
 /** Codex marks no result as failed; its exit code sits in the header before the output. */
 const codexResultFailed = (output: unknown): boolean => {
-  if (Array.isArray(output)) return codexResultFailed(output.find(isObject)?.text)
+  if (Array.isArray(output)) return output.some(block => isObject(block) && codexResultFailed(block.text))
   if (isObject(output)) {
     if (output.success === false) return true
     const exitCode = isObject(output.metadata) ? output.metadata.exit_code : undefined

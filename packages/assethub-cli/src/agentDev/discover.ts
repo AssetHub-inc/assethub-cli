@@ -2,6 +2,7 @@
 // check a transcript the user named. Only file metadata and each session's own
 // id and folder are read here: no conversation is shown before consent.
 
+import {constants, type Stats} from 'node:fs'
 import {open, readdir, realpath, stat} from 'node:fs/promises'
 import {join} from 'node:path'
 
@@ -11,6 +12,7 @@ export type TranscriptFile = {
   client: HookClient
   /** Absolute path with symlinks resolved. */
   path: string
+  fileId: string
   sessionId?: string
   /** Folder the session was started in. */
   cwd?: string
@@ -28,9 +30,14 @@ const isObject = (value: unknown): value is Json =>
   value != null && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined)
 
-const readHead = async (path: string, stopAtFirstLine: boolean): Promise<string[]> => {
-  const file = await open(path, 'r')
+export const fileId = (info: Stats): string => `${info.dev}:${info.ino}`
+export const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+
+const readHead = async (path: string, stopAtFirstLine: boolean, expected: string): Promise<string[]> => {
+  const file = await open(path, readFlags)
   try {
+    const info = await file.stat()
+    if (!info.isFile() || fileId(info) !== expected) throw new Error('The selected transcript changed. Choose it again.')
     const chunks: Buffer[] = []
     let read = 0
     while (read < HEAD_BYTES) {
@@ -88,22 +95,22 @@ export const inspectTranscript = async (path: string, client?: HookClient): Prom
   }
   const info = await stat(real)
   if (!info.isFile()) throw new Error('--file must name one transcript file, not a folder or device.')
-  const found = identify(await readHead(real, false))
+  const found = identify(await readHead(real, false, fileId(info)))
   if (found.client && client && found.client !== client)
     throw new Error(`That file is a ${found.client === 'codex' ? 'Codex' : 'Claude Code'} transcript, not --client ${client}.`)
   const resolved = found.client ?? client
   if (!resolved)
     throw new Error('That file is not a Claude Code or Codex JSONL transcript. If the session has only just started, pass --client claude|codex.')
-  return {client: resolved, path: real, sessionId: found.sessionId, cwd: found.cwd, modifiedAt: info.mtime, size: info.size}
+  return {client: resolved, path: real, fileId: fileId(info), sessionId: found.sessionId, cwd: found.cwd, modifiedAt: info.mtime, size: info.size}
 }
 
 const realOrSame = (path: string): Promise<string> => realpath(path).catch(() => path)
 
-const candidates = async (paths: string[]): Promise<{path: string; modifiedAt: Date; size: number}[]> => {
+const candidates = async (paths: string[]): Promise<{path: string; fileId: string; modifiedAt: Date; size: number}[]> => {
   const files = await Promise.all(
     paths.map(async path => {
       const info = await stat(path).catch(() => undefined)
-      return info?.isFile() && info.size > 0 ? {path, modifiedAt: info.mtime, size: info.size} : undefined
+      return info?.isFile() && info.size > 0 ? {path, fileId: fileId(info), modifiedAt: info.mtime, size: info.size} : undefined
     }),
   )
   return files.filter(file => file !== undefined).sort((a, b) => b.modifiedAt.getTime() - a.modifiedAt.getTime())
@@ -123,7 +130,7 @@ export const discoverTranscripts = async (options: {
   const found: TranscriptFile[] = []
   const collect = async (client: HookClient, paths: string[]): Promise<void> => {
     for (const file of (await candidates(paths)).slice(0, MAX_OPENED[client])) {
-      const head = identify(await readHead(file.path, client === 'codex').catch(() => []))
+      const head = identify(await readHead(file.path, client === 'codex', file.fileId).catch(() => []))
       // Different folders can share a Claude Code folder name, so the session's own record decides.
       if (head.client !== client || !head.cwd || (await realOrSame(head.cwd)) !== cwd) continue
       found.push({...file, client, path: await realOrSame(file.path), sessionId: head.sessionId, cwd: head.cwd})

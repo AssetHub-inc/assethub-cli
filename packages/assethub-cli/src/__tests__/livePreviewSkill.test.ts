@@ -283,6 +283,17 @@ describe.skipIf(process.platform === 'win32')('the helper', () => {
   })
 
   describe('running', () => {
+    it('requires agreement even when the person wants no browser window', async () => {
+      const transcript = await codexTranscript()
+      expect((await helper(['start', '--no-open'])).status).toBe('failed')
+      expect(await recordings()).toEqual([])
+      const run = launch(['start', '--agreed', '--no-open'])
+      await vi.waitFor(() => expect(run.results()[0]?.status).toBe('live'), {timeout: 10_000})
+      expect(await recordings()).toEqual([['agent', 'dev', '--file', transcript, '--client', 'codex', '--yes', '--no-open']])
+      expect(await helper(['stop'])).toEqual({code: 0, status: 'stopped'})
+      expect(await run.done).toBe(0)
+    })
+
     it('previews exactly this session once, keeps the link private, and stops cleanly', async () => {
       const transcript = await codexTranscript()
       await codexTranscript({name: OTHER, id: OTHER})

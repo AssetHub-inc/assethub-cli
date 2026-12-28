@@ -289,8 +289,15 @@ login, hooks or MCP setup.
   only by your user account, until you delete it. Recognised secrets are masked
   before anything is saved, but masking cannot catch everything.
 - **The page is served on `127.0.0.1` only.** Its link carries a key that works
-  while the command runs, so keep it private. A page that loses its connection
-  reconnects and continues where it was.
+  while the command runs, so keep it private. The page resumes after a short
+  disconnect. After seven unsuccessful retries it asks you to check the terminal
+  and reload.
+
+The standalone CLI displays a timeline. A compatible AssetHub workflow editor
+can supply a private view of that timeline using the same local server. The
+preview never starts a saved production run or grants approval. If the file is
+replaced, switches to a different session or stays unavailable, the recorder
+pauses. Stop it and choose the intended file again.
 
 Press Ctrl+C to stop. Running it again on the same session continues the
 recording. If the session has only just started and its transcript is still

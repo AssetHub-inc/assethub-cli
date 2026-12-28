@@ -1,6 +1,6 @@
 # Live local preview of this session
 
-Shows this conversation's activity (prompts, replies, tool calls, failures) in the person's browser while you work on a 3D model. The local page shows activity. Model viewing and the full workflow editor are separate. It is optional. Nothing here may delay or block the modelling task.
+Shows the prompts, replies, tools and failures from one coding session in the browser while you work on a 3D model. The standalone CLI shows activity. A compatible private Agent Builder installation can show the workflow editor on the same recording. Model viewing is separate. It is optional. Nothing here may delay or block the modelling task.
 
 Run the helper from the folder this conversation was started in, with the full path of this skill's folder:
 
@@ -35,6 +35,10 @@ The preview copies this whole conversation, from its start, so the person decide
 Consent here covers only the local preview. It grants no permission to upload or change session hooks.
 
 ## Start
+
+If the person wants headless operation, or their instructions prohibit opening a visible browser, append `--no-open` to the start command. Tell them the private link is in the file identified by `privateOutput`. Do not open a browser or display the link in the conversation.
+
+For a session already in AssetHub Desktop, use the tab's Workflow preview when available. It uses the visible Desktop events and requires no transcript recording. An existing cloud session can use the same view in Agent Builder. Neither action changes sync settings. Use the local recorder only for an external Claude Code or Codex session with explicit consent.
 
 Run this as a **background** command and leave it running (Claude Code: `run_in_background`; Codex: a background terminal). Check the initial status before reporting success. Do not wait for the command to finish or add `&` or `nohup`.
 

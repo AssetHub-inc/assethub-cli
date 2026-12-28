@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `assethub agent dev` shows one consented Claude Code or Codex session on a private loopback page. The command needs no login, stores its masked activity locally, and leaves existing upload hooks unchanged. A matching local workflow editor can use the same recorder. Use `--no-open` for headless sessions.
+
 - The bundled `assethub` skill also covers 3D modelling and Blender briefs, and offers a live local preview of the coding-agent session there. It records only after the person agrees, asks at most once per session, and previews only the session it can identify exactly. It needs a CLI that has `assethub agent dev`; without it the skill carries on with the task.
 
 ## CLI 0.1.77

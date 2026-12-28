@@ -37,7 +37,7 @@ export const PAGE_HTML = `<!doctype html>
       <h2 id="strip-title">Tool calls</h2>
       <div class="legend"><span><i class="mark" data-state="done"></i>Done</span><span><i class="mark" data-state="failed"></i>Failed</span><span><i class="mark" data-state="running"></i>Running</span><span><i class="mark" data-state="no-result"></i>No result</span></div>
     </div>
-    <div id="strip" class="strip" aria-hidden="true"></div>
+    <div id="strip" class="strip" role="group" aria-labelledby="strip-title"></div>
   </section>
   <div class="controls">
     <label><input type="checkbox" id="failures-only"> Failures only</label>
@@ -99,13 +99,17 @@ p { margin: 0; }
 .strip-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--ink-2); font-size: 13px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.strip { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; }
-.strip .mark { cursor: pointer; }
+.strip { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; max-height: 110px; overflow: auto; }
+.strip .mark { cursor: pointer; padding: 0; width: 24px; height: 26px; background: transparent; border: 0; display: grid; place-items: end center; }
+.strip .mark::before { content: ""; width: 10px; height: 14px; border-radius: 2px; background: var(--neutral-mark); }
+.strip .mark[data-state="failed"]::before { height: 24px; background: var(--critical); }
+.strip .mark[data-state="running"]::before { background: transparent; border: 2px solid var(--accent); }
+.strip .mark[data-state="no-result"]::before { height: 4px; }
+.strip .mark:focus-visible, .strip .mark:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mark { display: inline-block; width: 8px; height: 14px; border-radius: 2px; background: var(--neutral-mark); }
-.mark[data-state="failed"] { height: 24px; background: var(--critical); }
-.mark[data-state="running"] { background: transparent; border: 2px solid var(--accent); }
-.mark[data-state="no-result"] { height: 4px; }
-.legend .mark[data-state="failed"] { height: 18px; }
+.legend .mark[data-state="failed"] { height: 18px; background: var(--critical); }
+.legend .mark[data-state="running"] { background: transparent; border: 2px solid var(--accent); }
+.legend .mark[data-state="no-result"] { height: 4px; }
 .controls { display: flex; flex-wrap: wrap; gap: 20px; margin: 16px 0; font-size: 14px; }
 .controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .empty { color: var(--ink-2); text-align: center; padding: 48px 0; }

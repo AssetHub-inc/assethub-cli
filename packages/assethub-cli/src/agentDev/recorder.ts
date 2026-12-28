@@ -10,14 +10,15 @@ import {type FileHandle, open} from 'node:fs/promises'
 
 import type {HookClient} from '../hooks/types.js'
 import {type Activity, activityFromEntry} from './activity.js'
+import {fileId, readFlags} from './discover.js'
 import type {ActivityStore, Position} from './store.js'
 
 export type RecorderStatus = {
   /**
    * `reading`: catching up with what is already in the file. `watching`: up to
-   * date. The rest are problems that are retried until they clear.
+   * date. A changed source or persistent error pauses until fresh consent.
    */
-  state: 'reading' | 'watching' | 'missing' | 'unreadable' | 'not-saved'
+  state: 'reading' | 'watching' | 'missing' | 'unreadable' | 'not-saved' | 'paused'
   skipped: number
   epoch: number
 }
@@ -37,7 +38,8 @@ export const MAX_LINE_BYTES = 64 * 1024 * 1024
 const HEAD_BYTES = 4096
 const NEWLINE = 0x0a
 
-const isObject = (value: unknown): boolean => value != null && typeof value === 'object' && !Array.isArray(value)
+const isObject = (value: unknown): value is Record<string, unknown> => value != null && typeof value === 'object' && !Array.isArray(value)
+class SourceChanged extends Error {}
 
 const readAt = async (file: FileHandle, start: number, length: number): Promise<Buffer> => {
   const buffer = Buffer.alloc(length)
@@ -55,6 +57,8 @@ const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).diges
 export const createRecorder = (options: {
   path: string
   client: HookClient
+  expectedFileId?: string
+  sessionId?: string
   store: ActivityStore
   /** Called after activity is saved or the status changes. */
   onChange: () => void
@@ -62,10 +66,15 @@ export const createRecorder = (options: {
   maxLineBytes?: number
 }): Recorder => {
   const {store, client} = options
+  // The store holds an exclusive lock for the life of this recorder. Read
+  // the cursor once and advance it only after the transaction commits.
+  let committed = store.position()
   const maxLineBytes = options.maxLineBytes ?? MAX_LINE_BYTES
   let state: RecorderStatus['state'] = 'reading'
   let seen = ''
   let stopped = false
+  let sessionId = options.sessionId
+  let failures = 0
   let timer: NodeJS.Timeout | undefined
   let running: Promise<void> | undefined
 
@@ -84,6 +93,7 @@ export const createRecorder = (options: {
     }
     const next = {...from, offset, headBytes, headHash, skipped: from.skipped + skipped}
     store.append(activities, next)
+    committed = next
     options.onChange()
     return next
   }
@@ -100,14 +110,26 @@ export const createRecorder = (options: {
     return undefined
   }
 
+  const extract = (entry: unknown): Activity[] => {
+    if (isObject(entry)) {
+      const id = entry.type === 'session_meta' && isObject(entry.payload) ? entry.payload.id : entry.sessionId
+      if (typeof id === 'string' && id) {
+        sessionId ??= id
+        if (id !== sessionId) throw new SourceChanged()
+      }
+    }
+    return activityFromEntry(entry, client)
+  }
+
   const readLines = (bytes: Buffer): {activities: Activity[]; skipped: number} => {
     const activities: Activity[] = []
     let skipped = 0
     for (const line of bytes.toString('utf8').split('\n')) {
       if (!line.trim()) continue
       try {
-        activities.push(...activityFromEntry(JSON.parse(line), client))
-      } catch {
+        activities.push(...extract(JSON.parse(line)))
+      } catch (error) {
+        if (error instanceof SourceChanged) throw error
         skipped += 1
       }
     }
@@ -115,13 +137,15 @@ export const createRecorder = (options: {
   }
 
   const readNew = async (file: FileHandle, size: number): Promise<void> => {
-    let position = store.position()
+    let position = committed
     if (position.headBytes > 0) {
       const head = await readAt(file, 0, position.headBytes)
       if (size < position.offset || hash(head) !== position.headHash) {
+        if (options.expectedFileId && seen) throw new SourceChanged()
         store.restart()
+        committed = store.position()
         options.onChange()
-        position = store.position()
+        position = committed
       }
     }
     let window = WINDOW_BYTES
@@ -145,7 +169,7 @@ export const createRecorder = (options: {
         // so if this does, the line is whole.
         try {
           const entry: unknown = JSON.parse(bytes.toString('utf8'))
-          if (isObject(entry)) await save(file, position, activityFromEntry(entry, client), position.offset + bytes.length, 0)
+          if (isObject(entry)) await save(file, position, extract(entry), position.offset + bytes.length, 0)
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error
         }
@@ -155,15 +179,17 @@ export const createRecorder = (options: {
   }
 
   const pollOnce = async (): Promise<void> => {
+    if (stopped || state === 'paused') return
     let file: FileHandle
     try {
-      file = await open(options.path, 'r')
+      file = await open(options.path, readFlags)
     } catch (error) {
-      seen = ''
+      if ((error as NodeJS.ErrnoException).code === 'ELOOP') return setState('paused')
       return setState((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable')
     }
     try {
       const info = await file.stat()
+      if (!info.isFile() || (options.expectedFileId && fileId(info) !== options.expectedFileId)) throw new SourceChanged()
       const version = `${info.ino}:${info.size}:${info.mtimeMs}`
       if (version !== seen) {
         await readNew(file, info.size)
@@ -172,7 +198,7 @@ export const createRecorder = (options: {
       if (!stopped) setState('watching')
     } catch (error) {
       // Nothing was shown that was not saved; the next poll tries again.
-      seen = ''
+      if (error instanceof SourceChanged) return setState('paused')
       setState((error as {code?: unknown}).code === 'ERR_SQLITE_ERROR' ? 'not-saved' : 'unreadable')
     } finally {
       await file.close().catch(() => {})
@@ -187,12 +213,16 @@ export const createRecorder = (options: {
   }
   const loop = async (): Promise<void> => {
     await poll()
-    if (!stopped) timer = setTimeout(() => void loop(), options.intervalMs ?? POLL_INTERVAL_MS)
+    if (stopped || state === 'paused') return
+    failures = state === 'watching' ? 0 : failures + 1
+    if (failures > 7) return setState('paused')
+    const delay = Math.min((options.intervalMs ?? POLL_INTERVAL_MS) * 2 ** failures, 15_000)
+    timer = setTimeout(() => void loop(), delay)
   }
 
   return {
     status: () => {
-      const {skipped, epoch} = store.position()
+      const {skipped, epoch} = committed
       return {state, skipped, epoch}
     },
     start: () => void loop(),

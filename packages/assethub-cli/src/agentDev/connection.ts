@@ -4,7 +4,7 @@
 // stream with fetch and does EventSource's part itself: parsing, resuming
 // from the last event, and reconnecting.
 
-export type ConnectionState = 'connecting' | 'live' | 'reconnecting' | 'stopped' | 'denied'
+export type ConnectionState = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'stopped' | 'denied'
 
 export type StreamEvent = {event: string; data: unknown}
 
@@ -13,6 +13,8 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 const TOKEN_KEY = 'assethub-agent-dev-token'
 const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 15_000
+const MAX_RETRIES = 7
+const STABLE_MS = 30_000
 /** The server writes at least every 15 seconds. */
 const SILENCE_MS = 40_000
 
@@ -73,10 +75,11 @@ export const followActivity = async (options: {
 }): Promise<void> => {
   const firstRetry = options.firstRetryMs ?? FIRST_RETRY_MS
   let lastId: string | undefined
-  let retry = firstRetry
+  let retries = 0
   options.onState('connecting')
   while (!options.signal?.aborted) {
     const attempt = new AbortController()
+    let connectedAt: number | undefined
     const abort = (): void => attempt.abort()
     options.signal?.addEventListener('abort', abort, {once: true})
     let silence: ReturnType<typeof setTimeout> | undefined
@@ -95,6 +98,7 @@ export const followActivity = async (options: {
         return
       }
       if (response.ok && response.body) {
+        connectedAt = Date.now()
         options.onState('live')
         const parse = createEventParser()
         const decoder = new TextDecoder()
@@ -111,7 +115,6 @@ export const followActivity = async (options: {
             options.onEvent({event, data})
             // Only after it was handled, so a failure asks for it again.
             if (id) lastId = id
-            retry = firstRetry
           }
         }
       }
@@ -123,8 +126,24 @@ export const followActivity = async (options: {
       options.signal?.removeEventListener('abort', abort)
     }
     if (options.signal?.aborted) return
+    // A flapping endpoint can send a session greeting on every connection.
+    // Replenish the budget only after a sustained stream.
+    if (connectedAt !== undefined && Date.now() - connectedAt >= STABLE_MS) retries = 0
+    if (retries >= MAX_RETRIES) {
+      options.onState('disconnected')
+      return
+    }
     options.onState('reconnecting')
-    await new Promise(resolve => setTimeout(resolve, retry))
-    retry = Math.min(retry * 2, MAX_RETRY_MS)
+    const delay = Math.min(firstRetry * 2 ** retries++, MAX_RETRY_MS)
+    await new Promise<void>(resolve => {
+      const done = (): void => {
+        clearTimeout(timer)
+        options.signal?.removeEventListener('abort', done)
+        resolve()
+      }
+      const timer = setTimeout(done, delay)
+      if (options.signal?.aborted) done()
+      else options.signal?.addEventListener('abort', done, {once: true})
+    })
   }
 }
