@@ -20,6 +20,26 @@ import {commandSkillRun, commandSkillRunList} from './skillRun.js'
 import {runnableSkillList} from './skillRunHelpers.js'
 import {commandTeamSkills} from './skillTeam.js'
 
+
+/**
+ * `skills get` reads step skills only. A team skill (a skill folder shared
+ * with `skills push`) is installed with `skills pull`, and the step-skill
+ * read answers an id it does not hold with a 403 that reads like a
+ * permission problem. When the id is a team skill in this workspace, say
+ * how to install it instead.
+ */
+const teamSkillHint = async (
+  ctx: CommandContext,
+  skillId: string,
+): Promise<Error | undefined> => {
+  const pkg = await ctx.client.v2.getSkillPackage(skillId).catch(() => undefined)
+  if (!pkg) return undefined
+  const workspace = ctx.auth.workspaceId ? ` --workspace ${ctx.auth.workspaceId}` : ''
+  return new Error(
+    `${skillId} is a team skill (rev ${pkg.revision}${pkg.author ? `, saved by ${pkg.author}` : ''}), not a step skill, so \`skills get\` cannot read it. Install it into your agents with: assethub skills pull${workspace}`,
+  )
+}
+
 export const commandSkills = async (
   subcommand: string | undefined,
   positionals: string[],
@@ -90,7 +110,7 @@ export const commandSkills = async (
           () => runnableSkillList(ctx),
           skillId,
         )
-        if (!listed) throw error
+        if (!listed) throw (await teamSkillHint(ctx, skillId)) ?? error
         return {
           ...listed,
           fullMethod: false,
