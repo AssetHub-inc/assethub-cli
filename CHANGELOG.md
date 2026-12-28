@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The bundled `assethub` skill also covers 3D modelling and Blender briefs, and offers a live local preview of the coding-agent session there. It records only after the person agrees, asks at most once per session, and previews only the session it can identify exactly. It needs a CLI that has `assethub agent dev`; without it the skill carries on with the task.
+
 ## CLI 0.1.77
 
 - `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and is recorded afterwards. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.
