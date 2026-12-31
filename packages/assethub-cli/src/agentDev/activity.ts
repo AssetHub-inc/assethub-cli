@@ -65,7 +65,13 @@ const sanitizeValue = (value: unknown, depth = 0): unknown => {
   if (typeof value === 'string') return sanitizeText(value)
   if (value === null || typeof value !== 'object') return value
   if (depth >= MAX_DEPTH) return '[nested too deeply]'
-  if (Array.isArray(value)) return value.map((item, index) => (isSecretAfter(value[index - 1], item) ? REDACTED : sanitizeValue(item, depth + 1)))
+  if (Array.isArray(value)) return value.map((item, index) => {
+    const previous = value[index - 1]
+    if (isSecretAfter(previous, item)) return REDACTED
+    if (isObject(previous) && isObject(item) && isSecretAfter(previous.text, item.text))
+      return sanitizeValue({...item, text: REDACTED}, depth + 1)
+    return sanitizeValue(item, depth + 1)
+  })
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       sanitizeText(key),

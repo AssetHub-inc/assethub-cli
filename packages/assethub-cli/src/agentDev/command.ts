@@ -3,6 +3,9 @@
 // It needs no login or hooks and makes no request to AssetHub. Session hooks
 // (../hooks) are separate: where they are set up, they upload as they always do.
 
+import {mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {pathToFileURL} from 'node:url'
 import {basename, join, resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 
@@ -120,6 +123,19 @@ const chooseTranscript = async (
   return chosen
 }
 
+// A private temporary redirect keeps the launch code out of process listings.
+export const openLocalPreview = async (url: string, launch = openInBrowser): Promise<void> => {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/#launch=[A-Za-z0-9_-]+$/.test(url)) throw new Error('Invalid preview URL')
+  const dir = await mkdtemp(join(tmpdir(), 'assethub-preview-'))
+  const page = join(dir, 'open.html')
+  try {
+    await writeFile(page, `<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=${url}">`, {mode: 0o600, flag: 'wx'})
+    await launch(pathToFileURL(page).href)
+  } finally {
+    setTimeout(() => void rm(dir, {recursive: true, force: true}).catch(() => {}), 30_000).unref()
+  }
+}
+
 /** Record the agreed transcript and serve the viewer until `signal`. */
 const recordAndShow = async (
   transcript: TranscriptFile,
@@ -137,6 +153,7 @@ const recordAndShow = async (
     client: transcript.client,
     transcriptPath: transcript.path,
     fileId: transcript.fileId,
+    sessionId: transcript.sessionId,
   })
   try {
     if (signal.aborted) return
@@ -172,7 +189,7 @@ const recordAndShow = async (
       )
       writeLink(`${server.url}\n`)
       write('Keep the link private: it shows this session while the command runs.\nPress Ctrl+C to stop.\n')
-      if (open && !signal.aborted) await Promise.resolve((deps.openBrowser ?? openInBrowser)(server.launchUrl)).catch(() => {})
+      if (open && !signal.aborted) await Promise.resolve((deps.openBrowser ?? openLocalPreview)(server.launchUrl)).catch(() => {})
       if (!signal.aborted) await new Promise<void>(done => signal.addEventListener('abort', () => done(), {once: true}))
     } finally {
       await recorder.stop()
@@ -216,6 +233,10 @@ export const commandAgentDev = async (args: string[], deps: AgentDevDeps = {}): 
     transcript = await chooseTranscript(files, cwd, write, deps.prompt ?? promptLine)
   }
 
+  const supervised = env.ASSETHUB_PREVIEW_SESSION
+  if (supervised && transcript.sessionId?.toLowerCase() !== supervised)
+    throw new Error('Session changed before recording. Nothing was recorded.')
+
   if (!options.yes) {
     write(
       `\nRecord this one session?\n  ${describe(transcript)}\n  ${forTerminal(transcript.path)}\n\n` +
@@ -236,12 +257,22 @@ export const commandAgentDev = async (args: string[], deps: AgentDevDeps = {}): 
   const stop = new AbortController()
   const {signal} = stop
   const onSignal = (): void => stop.abort()
+  // The skill keeps this pipe open. Even SIGKILL of the helper closes it.
+  if (supervised) {
+    process.stdin.once('end', onSignal)
+    process.stdin.resume()
+    if (process.stdin.readableEnded) stop.abort()
+  }
   activeStop = stop
   process.once('SIGTERM', onSignal)
   process.once('SIGHUP', onSignal)
   try {
     await recordAndShow(transcript, {home, open: options.open, write, writeLink, signal}, deps)
   } finally {
+    if (supervised) {
+      process.stdin.off('end', onSignal)
+      process.stdin.pause()
+    }
     process.off('SIGTERM', onSignal)
     process.off('SIGHUP', onSignal)
     if (activeStop === stop) activeStop = undefined

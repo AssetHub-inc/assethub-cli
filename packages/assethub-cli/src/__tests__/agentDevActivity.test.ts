@@ -10,6 +10,13 @@ const fromClaude = (...entries: unknown[]): Activity[] => entries.flatMap(entry 
 const fromCodex = (...entries: unknown[]): Activity[] => entries.flatMap(entry => activityFromEntry(entry, 'codex'))
 
 describe('Claude Code activity', () => {
+  it('masks a bearer token split between adjacent text blocks', () => {
+    const content = ['Authorization: Bearer ', 'opaqueValue12345'].map(text => ({type: 'text', text}))
+    const result = fromClaude({type: 'user', message: {role: 'user', content}})
+    expect(result).toHaveLength(1)
+    expect(JSON.stringify(result)).not.toContain('opaqueValue12345')
+  })
+
   it('reads prompts, replies, tool calls and results in order', () => {
     expect(
       fromClaude(

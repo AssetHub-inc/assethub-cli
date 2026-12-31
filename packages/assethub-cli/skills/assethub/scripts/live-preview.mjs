@@ -125,7 +125,9 @@ const cliCommand = () => {
   const entry = (env.PATH ?? env.Path ?? '')
     .split(delimiter)
     .filter(dir => dir && existsSync(join(dir, 'assethub.cmd')))
-    .map(dir => join(dir, 'node_modules', '@assethub', 'cli', 'dist', 'index.js'))[0]
+    .flatMap(dir => [join(dir, 'node_modules'), ...(/[\\/]\.bin$/i.test(dir) ? [resolve(dir, '..')] : [])])
+    .map(root => join(root, '@assethub', 'cli', 'dist', 'index.js'))
+    .find(path => existsSync(path))
   if (!entry || !existsSync(entry)) throw new Unavailable('cli_not_found')
   return [process.execPath, entry]
 }
@@ -216,7 +218,8 @@ const start = async (noOpen = false) => {
       const preview = [...args, 'agent', 'dev', '--file', transcript, '--client', session.client, '--yes']
       if (noOpen) preview.push('--no-open')
       child = spawn(file, preview, {
-        stdio: ['ignore', output, output],
+        env: {...env, ASSETHUB_PREVIEW_SESSION: session.id},
+        stdio: ['pipe', output, output],
         windowsHide: true,
       })
     } finally {
@@ -265,8 +268,7 @@ const stop = async () => {
   const paths = statePaths(currentSession())
   const running = isRunning(paths)
   rmSync(paths.state, {force: true})
-  if (!running) {
-    rmSync(paths.output, {force: true})
+  if (!running && !existsSync(paths.output)) {
     return print({status: 'not_running'})
   }
   const deadline = Date.now() + STOP_MS * 2

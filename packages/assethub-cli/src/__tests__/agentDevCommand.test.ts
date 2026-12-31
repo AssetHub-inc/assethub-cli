@@ -8,7 +8,7 @@ import {promisify} from 'node:util'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import type {RecordedActivity} from '../agentDev/activity.js'
-import {type AgentDevDeps, commandAgentDev, stopActiveAgentDev} from '../agentDev/command.js'
+import {type AgentDevDeps, commandAgentDev, openLocalPreview, stopActiveAgentDev} from '../agentDev/command.js'
 import {type ConnectionState, followActivity, obtainToken} from '../agentDev/connection.js'
 import {claudeProjectSlug} from '../agentDev/discover.js'
 import * as activityServer from '../agentDev/server.js'
@@ -178,6 +178,22 @@ describe('consent', () => {
 })
 
 describe('running', () => {
+  it('rejects a different session before opening the store', async () => {
+    const cmd = run(['--file', path, '--yes'], {env: {ASSETHUB_PREVIEW_SESSION: 'other'}})
+    await expect(cmd.done).rejects.toThrow('Session changed')
+    expect(cmd.links).toEqual([])
+  })
+
+  it('keeps the one-time code out of the browser arguments', async () => {
+    const url = 'http://127.0.0.1:4321/#launch=private'
+    await openLocalPreview(url, async arg => {
+      expect(arg).not.toContain('#launch=')
+      const file = fileURLToPath(arg)
+      expect(await (await import('node:fs/promises')).readFile(file, 'utf8')).toContain(url)
+      await rm(dirname(file), {recursive: true})
+    })
+  })
+
   it('opens a single-use link, streams live, stops cleanly and resumes', async () => {
     const fetched = vi.spyOn(globalThis, 'fetch')
     const listeners = process.listenerCount('SIGTERM')

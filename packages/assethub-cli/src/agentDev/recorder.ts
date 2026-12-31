@@ -52,7 +52,17 @@ const readAt = async (file: FileHandle, start: number, length: number): Promise<
   return buffer.subarray(0, filled)
 }
 
-const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+// Check both the start and the last committed bytes without rereading a long
+// transcript on every append. The cursor alone cannot detect an in-place rewrite.
+const checkpoint = async (file: FileHandle, offset: number): Promise<string> => {
+  const head = await readAt(file, 0, Math.min(offset, HEAD_BYTES))
+  const digest = createHash('sha256').update(head)
+  if (offset > HEAD_BYTES) {
+    const start = Math.max(HEAD_BYTES, offset - HEAD_BYTES)
+    digest.update(await readAt(file, start, offset - start))
+  }
+  return digest.digest('hex')
+}
 
 export const createRecorder = (options: {
   path: string
@@ -85,12 +95,8 @@ export const createRecorder = (options: {
   }
 
   const save = async (file: FileHandle, from: Position, activities: Activity[], offset: number, skipped: number): Promise<Position> => {
-    let {headBytes, headHash} = from
-    if (headBytes < HEAD_BYTES) {
-      const head = await readAt(file, 0, Math.min(HEAD_BYTES, offset))
-      headBytes = head.length
-      headHash = hash(head)
-    }
+    const headBytes = Math.min(HEAD_BYTES, offset)
+    const headHash = await checkpoint(file, offset)
     const next = {...from, offset, headBytes, headHash, skipped: from.skipped + skipped}
     store.append(activities, next)
     committed = next
@@ -139,8 +145,7 @@ export const createRecorder = (options: {
   const readNew = async (file: FileHandle, size: number): Promise<void> => {
     let position = committed
     if (position.headBytes > 0) {
-      const head = await readAt(file, 0, position.headBytes)
-      if (size < position.offset || hash(head) !== position.headHash) {
+      if (size < position.offset || (await checkpoint(file, position.offset)) !== position.headHash) {
         if (options.expectedFileId && seen) throw new SourceChanged()
         store.restart()
         committed = store.position()

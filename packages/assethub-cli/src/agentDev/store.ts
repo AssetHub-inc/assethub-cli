@@ -22,7 +22,7 @@ export const agentDevRoot = (home: string): string => join(home, '.assethub', 'a
 export type Position = {
   /** Everything before this byte is recorded; always the end of a line. */
   offset: number
-  /** Hash of the first `headBytes` bytes, to notice a file that was replaced. */
+  /** Hash of the head and cursor windows, to notice transcript replacement. */
   headBytes: number
   headHash: string
   /** Complete lines that could not be read. */
@@ -64,10 +64,11 @@ export const openActivityStore = async (options: {
   /** Resolved path of the transcript; only its hash is stored. */
   transcriptPath: string
   fileId?: string
+  sessionId?: string
 }): Promise<ActivityStore> => {
   const root = agentDevRoot(options.home)
   await ensurePrivateDir(root)
-  const key = createHash('sha256').update(options.transcriptPath).update('\0').update(options.fileId ?? '').digest('hex').slice(0, 32)
+  const key = createHash('sha256').update(options.transcriptPath).update('\0').update(options.fileId ?? '').update('\0').update(options.sessionId ?? '').digest('hex').slice(0, 32)
   const path = join(root, `${options.client}-${key}.sqlite`)
   // SQLite would create the file with the default mode; it copies this one to its journal.
   await (await open(path, 'a', PRIVATE_FILE_MODE)).close()

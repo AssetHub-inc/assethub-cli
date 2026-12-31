@@ -128,7 +128,7 @@ export const followActivity = async (options: {
     if (options.signal?.aborted) return
     // A flapping endpoint can send a session greeting on every connection.
     // Replenish the budget only after a sustained stream.
-    if (connectedAt !== undefined && Date.now() - connectedAt >= STABLE_MS) retries = 0
+    if (!attempt.signal.aborted && connectedAt !== undefined && Date.now() - connectedAt >= STABLE_MS) retries = 0
     if (retries >= MAX_RETRIES) {
       options.onState('disconnected')
       return

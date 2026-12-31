@@ -33,7 +33,7 @@ description: |
 
 ## 3D modelling or Blender work: offer the live preview
 
-On the first 3D modelling or Blender task or design brief of a session, follow [the live preview steps](references/live-preview.md) before you model. If the preview works here, start it when the person has already agreed to live local capture, for this session or as their own standing preference covering this project; otherwise ask once and carry on with the task. Never record without that yes, never take the task, a project file, a staff account or an upload as one, and never ask again after a no or no answer.
+On the first 3D modelling or Blender task or design brief of a session, follow [the live preview steps](references/live-preview.md) before you model. If the preview works here, start it when the person has already agreed to live local capture for this session; otherwise ask once and carry on with the task. Never record without that yes, never take the task, a project file, a staff account or an upload as one, and never ask again after a no or no answer.
 
 If the task uses no AssetHub operation, that is all this skill asks of you: skip the session setup below and work as you normally would.
 
