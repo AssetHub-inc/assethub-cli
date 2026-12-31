@@ -30,6 +30,19 @@ Usage:
   assethub workspace self-check --internal
   assethub workspace context put --internal --org <uuid> --actor <uuid> --canvas <id> --file <json> [--if-version <n>] [--order <uuid>]
   assethub workspace context get --internal --org <uuid> --actor <uuid> --canvas <id> [--out <json>] [--order <uuid>]
+  assethub agent list --project <id> [--private]   (internal)
+  assethub agent run <agent-id> --project <id> [--private] --title <text> [--input <file>]... [--revision <n>] [--client claude|codex|other]   (internal: starts a followed run of a saved Agent Builder agent; inputs stay local)
+  assethub agent step <run-id> <step-id> start|done|fail|skip [--note <text>] [--picture <file>]...   (internal)
+  assethub agent note <run-id> <step-id> --note <text> [--picture <file>]...   (internal)
+  assethub agent evaluate <run-id> <step-id> --by check|ai --file <results.json>   (internal: verdicts on the look rules, [{"ruleId","verdict":"pass|fail|unknown","reason","fix"?,"reference"?,"picture"?,"region"?}]; people judge on the web)
+  assethub agent wait <run-id> [--timeout <seconds>]   (internal: waits for a person's decision on the web; exit 0 approved, 3 changes requested, 2 still waiting)
+  assethub agent resume <run-id>   (internal)
+  assethub agent finish <run-id> [--failed | --cancel] --note <text>   (internal)
+  assethub agent bench check <suite.json>   (internal: checks rights, budget, inputs and acceptance limits of a benchmark; starts nothing)
+  assethub agent bench start <suite.json> --case <id> [--model <id> | --wording <id>]   (internal: prepares one trial folder and prompt for a fresh coding agent; paid commands inside it stop at its budget)
+  assethub agent bench submit <suite.json> <trial> --measures <json> [--run <run-id>] | --failed --note <text>   (internal)
+  assethub agent bench compare <suite.json> <trial> --against reference|<trial> --winner trial|other|tie --judge <name> --note <text>   (internal)
+  assethub agent bench report <suite.json> [--offline]   (internal: pass counts, spread and web approvals)
   assethub project ingest <source-dir> --out-dir <directory> [--exclude-dir <relative-path>...]
   assethub language text|vision --input-json @<json> --operation-id <uuid> [--out <json>]
   assethub canvas download --canvas <id> --out-dir <directory> [--mesh <mesh_asset_id>]
