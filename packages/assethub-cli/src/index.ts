@@ -9,10 +9,10 @@ import {
   trustSystemCertificates,
 } from './networkErrors.js'
 import {cliVersion} from './setup.js'
+import {offerAssetHubSkill, offerTeamSkill, rememberSkillOptOut} from './skillOffer.js'
 import {runBenchCommand} from './agentBench/command.js'
 import {guardTrialSpend} from './agentBench/spend.js'
 import {runAgentCommand} from './agentRun/command.js'
-import {offerAssetHubSkill, offerTeamSkill, rememberSkillOptOut} from './skillOffer.js'
 import {AssetHubApiError, WorkspaceClientError} from '@assethub/api-client'
 import {realpathSync} from 'node:fs'
 import {argv, exit, stderr, stdout} from 'node:process'
