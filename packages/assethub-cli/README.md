@@ -95,6 +95,24 @@ A workspace below Max is refused before any credit hold; the error's
 [Character Assembly](#character-assembly-image-to-assembled-3d-character); the
 HTTP flow is in the "Starting V5 Character Assembly" section of the v2 API docs.
 
+## Swap outfit: new clothes for a finished character
+
+Dress a finished V5 character in an outfit from a picture, or in the outfit of another of your characters. The result is a new character mesh; the original stays as it is. The workspace needs the swap outfit feature; otherwise every command answers "Swap outfit is not available for this workspace."
+
+```bash
+assethub outfit-swap characters
+assethub outfit-swap start --body courier5 --picture ./jacket-look.png
+assethub outfit-swap go <swap-id> --yes --out-dir ./out/courier5-jacket
+```
+
+`characters` lists the characters newest first with a name, a short id, the number of pieces and the date. `--body` and `--outfit-from` take a name, a short id or the full id; a name that matches several characters stops with the list instead of guessing. A swap from a picture is free until `go`: `start` uploads the picture, waits until the pieces are read and prints them with the credit hold (150 + 300 per piece, +50 when the body has no rig, at most 3,000; only the steps that run are charged). `go` without `--yes` only prints that quote. `--pieces jacket,jeans` makes fewer pieces, `--max-credits <n>` refuses a larger hold.
+
+```bash
+assethub outfit-swap start --body courier5 --outfit-from huntress2 --yes --watch --out-dir ./out/courier5-hunter
+```
+
+A swap from another character starts right away; only a rig for a character that has none is charged (50 credits each). It ends `delivered`, or `needs_adjustment` when the fit check flagged a piece (saved; look before you use it). `status <swap-id> --watch` follows any swap, `preview <swap-id>` draws a free try-on check (`--person <n>` when the picture shows several people), and `cancel <swap-id>` stops one. At a terminal the commands print plain words; with `--json` or when an agent runs them, stdout is one JSON object and the words go to stderr.
+
 ## Staying up to date
 
 ```sh
