@@ -282,26 +282,36 @@ const run = async (s: Session, flags: Flags, agentWord: string | undefined) => {
   const root = runsDir(s.cwd)
   await makeRunsDir(root)
   const pending = join(root, `start-${createHash('sha256').update(JSON.stringify(request)).digest('hex').slice(0, 16)}.json`)
-  const operationId =
-    (await readFile(pending, 'utf8').then(value => (JSON.parse(value) as {operationId: string}).operationId, () => undefined)) ??
-    randomUUID()
-  await writeAtomic(pending, `${JSON.stringify({operationId})}\n`)
-  let started: {id: string; url: string}
-  try {
-    started = await api(s.auth, 'POST', agentRunsPath, {...request, operationId})
-  } catch (error) {
-    if (isRefusal(error)) await rm(pending, {force: true})
-    else s.warn('The start may not have arrived. Run the same command again: it will not start a second run.')
-    throw error
+  type Receipt = {id: string; url: string}
+  const prior = await readFile(pending, 'utf8').then(
+    value => JSON.parse(value) as {operationId: string; started?: Receipt},
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return undefined
+    },
+  )
+  const operationId = prior?.operationId ?? randomUUID()
+  let started = prior?.started
+  if (!started) {
+    await writeAtomic(pending, `${JSON.stringify({operationId})}\n`)
+    try {
+      started = await api<Receipt>(s.auth, 'POST', agentRunsPath, {...request, operationId})
+    } catch (error) {
+      if (isRefusal(error)) await rm(pending, {force: true})
+      else s.warn('The start may not have arrived. Run the same command again: it will not start a second run.')
+      throw error
+    }
+    // A failed detail request or local write must resume this run on retry.
+    await writeAtomic(pending, `${JSON.stringify({operationId, started: {id: started.id, url: started.url}})}\n`)
   }
   const runId = uuid(started.id, 'run id the server returned')
   const dir = join(root, runId)
   await makeRunDir(dir)
-  await rm(pending, {force: true})
   const detail = await readDetail(s, runId)
   const file = runFileFrom(detail, {url: started.url, inputs, updatedAt: stamp(s)})
   await writeRunFile(dir, file)
   await writeBrief(dir, file)
+  await rm(pending, {force: true})
   const first = detail.steps[0]!
   s.out(
     [

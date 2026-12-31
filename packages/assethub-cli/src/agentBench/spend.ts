@@ -85,6 +85,8 @@ export const guardTrialSpend = async (words: string[], flags: Flags, cwd = proce
   if (flags.workspace !== undefined && flags.workspace !== workspaceId)
     throw new Error(`This benchmark may use workspace ${workspaceId} only. The art must not go to another one.`)
   if (listed(FREE)) return workspaceId
+  if (command === 'production batch')
+    throw new Error('Production batch can start multiple paid analyses. Run individual analyses in a benchmark trial.')
   const results = await resultsOf(flags)
   await withLock(join(folder, '.assethub'), async () => {
     const trial = parseTrial(await readFile(trialFile(folder), 'utf8'), folder)

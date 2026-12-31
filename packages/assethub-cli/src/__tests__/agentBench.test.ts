@@ -190,6 +190,14 @@ describe('the spending limit', () => {
     await pay(root, ['composer', 'run'])
   })
 
+  it('rejects production batches before reserving even when priced', async () => {
+    suite.prices['production batch'] = 100
+    await save()
+    const {folder} = await start()
+    await expect(pay(folder, ['production', 'batch', 'a.png', 'b.png'], {repeat: '3', yes: true})).rejects.toThrow(/multiple paid/)
+    await pay(folder, ['mesh', 'generate'])
+  })
+
   it('counts every result of a batch, from a flag or a file', async () => {
     const {folder} = await start()
     await writeFile(join(root, 'in.json'), JSON.stringify({prompt: 'x', batchSize: 20}))

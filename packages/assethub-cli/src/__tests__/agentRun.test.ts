@@ -165,6 +165,19 @@ describe('agent run', () => {
     expect(JSON.parse(out)).toMatchObject({runId: RUN, firstStep: {id: 'shape'}})
   })
 
+  it('resumes the accepted start without another POST when fetching details fails', async () => {
+    override = request => {
+      if (request.method === 'GET') throw new TypeError('fetch failed')
+      return undefined
+    }
+    expect(await start()).toBe(1)
+    override = () => undefined
+    expect(await start()).toBe(0)
+    expect(sent.filter(r => r.method === 'POST')).toHaveLength(1)
+    expect(await readFile(join(runDir(), 'brief.md'), 'utf8')).toContain('Axe maker')
+    expect((await readdir(join(cwd, '.assethub/runs'))).filter(n => n.startsWith('start-'))).toEqual([])
+  })
+
   it('reuses the operation id when the start did not arrive', async () => {
     override = offline
     expect(await start()).toBe(1)
