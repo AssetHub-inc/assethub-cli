@@ -1,9 +1,10 @@
 ---
 name: assethub
 description: |
-  Use the AssetHub CLI (`assethub`) and hosted MCP to make and process 3D assets: images, meshes, parts, rigs, animations, textures, full production runs. AssetHub handles the AI providers, credits, and job tracking.
+  Use the AssetHub CLI (`assethub`) and hosted MCP to make and process 3D assets: images, meshes, parts, rigs, animations, textures, full production runs.
 
   TRIGGER when:
+  - 3D modelling or Blender tasks and design briefs (live local preview)
   - Generating or editing an image, concept, or reference for a 3D asset
   - Turning an image or prompt into a 3D mesh, splitting it into parts, or composing parts
   - Rigging, animating, retopologizing, texturing, or converting a mesh
@@ -30,6 +31,12 @@ description: |
 > - "Turn `crate.png` into a 3D model and download it to `./out`."
 >
 > Before anything that costs credits, the assistant asks you **one** question with the price when there is one up front and the spending limit when the job takes one, and waits for your yes. Your original files are never overwritten; results are saved next to them as new files. If something stops halfway, the assistant continues the same job instead of paying for it twice.
+
+## 3D modelling or Blender work: offer the live preview
+
+On the first 3D modelling or Blender task or design brief of a session, follow [the live preview steps](references/live-preview.md) before you model. If the preview works here, start it when the person has already agreed to live local capture for this session; otherwise ask once and carry on with the task. Never record without that yes, never take the task, a project file, a staff account or an upload as one, and never ask again after a no or no answer.
+
+If the task uses no AssetHub operation, that is all this skill asks of you: skip the session setup below and work as you normally would.
 
 ## Words used here
 
