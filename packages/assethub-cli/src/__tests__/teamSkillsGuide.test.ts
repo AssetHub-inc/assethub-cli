@@ -68,6 +68,31 @@ describe('the installed guide', () => {
     expect(text.split('<!-- assethub-team-skills:').length).toBe(2)
   })
 
+  // Someone who asks to set up Agent Builder may have neither team skills nor
+  // the agent-builder-production skill, so the steps come with the bundled guide.
+  it('reaches the Agent Builder onboarding with or without team skills, and after an upgrade', async () => {
+    const onboarding = join(canonicalSkillDir(home), 'references', 'agent-builder-onboarding.md')
+    const reachable = async () => {
+      const text = await installed()
+      const [triggers, exclusions] = text.split('\n---\n')[0].split('DO NOT TRIGGER for:')
+      expect(triggers).toContain('Setting up or asking about Agent Builder')
+      expect(exclusions).toContain('unless it is for Agent Builder')
+      const links = [...text.matchAll(/\]\((references\/[^)]+)\)/g)].map(match => match[1])
+      expect(links).toContain('references/agent-builder-onboarding.md')
+      for (const link of links) await readFile(join(canonicalSkillDir(home), link), 'utf8')
+    }
+    await installSkill({root: home, version: '9.9.9', dryRun: false})
+    await reachable()
+    await refreshTeamSkillsGuide(home, true)
+    await reachable()
+    await refreshTeamSkillsGuide(home, false)
+    await reachable()
+    // An install from before the onboarding existed gets it with the next version.
+    await rm(onboarding)
+    await installSkill({root: home, version: '9.9.10', dryRun: false})
+    await reachable()
+  })
+
   it('records the flag even before the guide is installed', async () => {
     await refreshTeamSkillsGuide(home, true)
     expect(await readTeamSkillsFlag(home)).toBe(true)

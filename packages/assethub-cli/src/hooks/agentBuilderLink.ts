@@ -1,5 +1,5 @@
 // The Agent Builder link: hooks that make Claude Code and Codex read a project's
-// Agent Builder knowledge before 3D work and record the result after it. Setup
+// Agent Builder knowledge before 3D work and offer to record the result after it. Setup
 // turns it on for AssetHub accounts only; everyone else gets nothing.
 //
 // Unlike session saving it applies to every project, because 3D work happens in
@@ -79,7 +79,7 @@ export const linkAgentBuilder = async (
   return {
     linked: true,
     changed: changed || updated,
-    detail: `3D work reads from and is recorded in Agent Builder (${loaded.path}; turn off: \`assethub hooks uninstall --client ${options.client} --agent-builder\`).${approve}`,
+    detail: `3D work reads from Agent Builder and offers to record the result there (${loaded.path}; turn off: \`assethub hooks uninstall --client ${options.client} --agent-builder\`).${approve}`,
   }
 }
 

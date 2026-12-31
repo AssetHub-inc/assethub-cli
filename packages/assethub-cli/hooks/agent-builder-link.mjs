@@ -10,7 +10,8 @@
  * `assethub setup` copies this file to ~/.assethub/hooks for AssetHub accounts.
  * It runs after every shell command, so it stays a dependency-free script
  * instead of a CLI command. It never uploads anything itself: the agent records
- * the session with the agent-builder-production skill (private, needs_review).
+ * the session with the agent-builder-production skill (private, needs_review)
+ * after the user agrees.
  * Turn off with AGENT_BUILDER_LINK=off.
  */
 import {appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync} from 'node:fs'
@@ -20,6 +21,7 @@ import {basename, dirname, join, resolve} from 'node:path'
 const HOME = homedir()
 const STATE = process.env.AGENT_BUILDER_LINK_STATE || join(HOME, '.assethub/state/agent-builder-link')
 const SKILL = join(HOME, '.agents/skills/agent-builder-production')
+const ONBOARDING = join(HOME, '.agents/skills/assethub/references/agent-builder-onboarding.md')
 const KEEP_DAYS = 14
 const MAX_PROMPT = 2000
 const MAX_DEPTH = 3
@@ -37,15 +39,20 @@ const SKIP_DIR = /^(\..*|node_modules|__pycache__)$/
 
 const readFirst =
   `This may be 3D production. If it is, read the agent-builder-production skill (${SKILL}/SKILL.md) before modelling, `
-  + 'then use its agent-builder.mjs `projects` and `pull` commands to read the project\'s knowledge, workflows and past sessions from Agent Builder. '
-  + 'If the skill is missing, get it with `assethub skills pull`. Record the result with the same skill at the end. '
+  + 'then use its agent-builder.mjs `projects` and `pull` commands, with the same --profile on each, to read the project\'s knowledge, workflows and past sessions from Agent Builder. '
+  + 'If the skill folder is missing, ask before installing only that skill with `assethub skills use agent-builder-production@latest`; never run that over an existing folder. '
+  + `If the user is asking to set Agent Builder up, or the skill, login or project access fails, follow ${ONBOARDING} instead. `
+  + 'If that file is missing too, say what failed, offer `assethub setup --only skills` to install it, and carry on with the 3D work. '
+  + 'At the end, offer to record the result with the same skill; upload only after the user agrees. '
   + 'If this is not 3D production, ignore this note.'
 
 const recordNow = files =>
   `These 3D models are not recorded in Agent Builder yet: ${files.join(', ')}\n`
-  + `Follow "Record the session" in the agent-builder-production skill (${SKILL}/SKILL.md) and publish them. `
+  + `Follow "Record the session" in the agent-builder-production skill (${SKILL}/SKILL.md) up to a publish with --dry-run, which uploads nothing. Use the same --profile as for projects and pull. `
+  + 'Then ask the user whether to save it, and publish only after they agree, even where the skill calls recording required. '
+  + 'Name the project, the workspace and every file to upload, pictures and GLB models included. Do not ask again if they already agreed to save these files there. '
   + 'Keep the record private with the verdict needs_review, add to the existing agent for the same asset when there is one, and save client material only in that client\'s workspace. Put the link in your report, in the user\'s language.\n'
-  + 'Finish without recording, and say why in one line, when: the work is still in progress with nothing to show; the files are for product code or tests; other work made them; the user said not to record; or it is unclear which project they belong to (then ask the user).'
+  + 'Finish without recording, and say why in one line, when: the work is still in progress with nothing to show; the files are for product code or tests; other work made them; the user said not to record; the skill, login or project access is missing (keep the notes on this computer and say which one); or it is unclear which project they belong to (then ask the user).'
 
 const stateFile = id => join(STATE, `${String(id).replace(/[^\w-]/g, '_')}.jsonl`)
 
