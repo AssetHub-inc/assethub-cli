@@ -12,6 +12,7 @@ import {cliVersion} from './setup.js'
 import {runBenchCommand} from './agentBench/command.js'
 import {guardTrialSpend} from './agentBench/spend.js'
 import {runAgentCommand} from './agentRun/command.js'
+import {offerAssetHubSkill, offerTeamSkill, rememberSkillOptOut} from './skillOffer.js'
 import {AssetHubApiError, WorkspaceClientError} from '@assethub/api-client'
 import {realpathSync} from 'node:fs'
 import {argv, exit, stderr, stdout} from 'node:process'
@@ -85,6 +86,12 @@ const run = async (): Promise<void> => {
   if (command !== 'init') await syncInstalledSkill()
   if (!['update', 'hooks', 'env'].includes(command ?? ''))
     await noticeUpdate(parsed.flags)
+  const offerInput = {command, subcommand, flags: parsed.flags}
+  const offered = await offerAssetHubSkill(offerInput)
+  // Only after a command that worked, and not right after a no to the first offer.
+  const offerTeam = async () => {
+    if (!process.exitCode && offered !== 'declined') await offerTeamSkill(offerInput)
+  }
   if (command === 'init') {
     if (subcommand)
       throw new Error(
@@ -138,6 +145,7 @@ const run = async (): Promise<void> => {
   if (command === 'workspace') {
     if (WORKSPACE_PUBLIC_SUBCOMMANDS.includes(subcommand ?? '')) {
       await commandWorkspace(subcommand, parsed.positionals, parsed.flags)
+      await offerTeam()
       return
     }
     await commandWorkspaceInternal(parsed.flags)
@@ -145,6 +153,8 @@ const run = async (): Promise<void> => {
   }
   if (command === 'setup') {
     await commandSetup(parsed.flags, installSessionHooks)
+    await rememberSkillOptOut(parsed.flags)
+    await offerTeam()
     return
   }
   if (command === 'env') {
@@ -167,6 +177,7 @@ const run = async (): Promise<void> => {
   }
   if (command === 'auth') {
     await commandAuth(subcommand, parsed.flags)
+    await offerTeam()
     return
   }
 
