@@ -439,6 +439,8 @@ export type PullStatus =
   | 'kept-local'
   /** A folder of the same name that pull did not write. */
   | 'kept-existing'
+  /** Not on this computer, and the person said no to it: only `skills use` installs it. */
+  | 'declined'
 
 export type PullItem = {
   skillId: string
@@ -455,7 +457,7 @@ export const pullSkills = async (
   api: TeamSkillsApi,
   home: string,
   agents: AgentId[],
-  options: {dryRun?: boolean; replaceLocal?: string[]} = {},
+  options: {dryRun?: boolean; replaceLocal?: string[]; isDeclined?: (skillId: string) => Promise<boolean>} = {},
 ): Promise<PullItem[]> => {
   const dryRun = options.dryRun ?? false
   const replace = new Set(options.replaceLocal ?? [])
@@ -475,6 +477,12 @@ export const pullSkills = async (
     const exists = await isDirectory(dir)
     if (exists && !(await isTeamCopy(dir))) {
       items.push({...base, status: 'kept-existing', links: []})
+      continue
+    }
+    // A no stops a first install only: a copy or a lock entry means the skill was installed or saved from here.
+    const declined = async () => !exists && !known && Boolean(await options.isDeclined?.(summary.skillId))
+    if (await declined()) {
+      items.push({...base, status: 'declined', links: []})
       continue
     }
     // Without a recorded sha (lost lock, old marker) the copy counts as edited: keeping it is the safe side.
@@ -500,6 +508,11 @@ export const pullSkills = async (
     }
     if (!dryRun) {
       const pkg = await api.getSkillPackage(summary.skillId, {revision: summary.revision})
+      // The no may have come during the download.
+      if (await declined()) {
+        items.push({...base, status: 'declined', links: []})
+        continue
+      }
       await writeTeamCopy(dir, pkg)
       lock.skills[summary.skillId] = {revision: pkg.revision, remoteSha256: pkg.filesSha256, localSha256: await currentSha(dir)}
     }
@@ -511,7 +524,7 @@ export const pullSkills = async (
 
 /** `skills use <id>@<n>` pins one revision; `<id>@latest` drops the pin and takes the newest. */
 export const useSkillRevision = async (
-  api: TeamSkillsApi,
+  api: Pick<TeamSkillsApi, 'getSkillPackage'>,
   home: string,
   agents: AgentId[],
   skillId: string,
