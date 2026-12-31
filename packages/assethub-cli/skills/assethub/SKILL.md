@@ -10,9 +10,10 @@ description: |
   - Running a 3D production pipeline, checking a job, or recovering a run
   - Asking what models or operations are available, or what something will cost
   - Recording whether a generated asset is acceptable
+  - Setting up or asking about Agent Builder, or capturing how a 3D asset was made so it can be repeated ("set up Agent Builder", "capture my process")
 
   DO NOT TRIGGER for:
-  - Installing or configuring the CLI (use `assethub setup`, `assethub doctor --setup`)
+  - Installing or configuring the CLI (use `assethub setup`, `assethub doctor --setup`), unless it is for Agent Builder
   - Managing workspace members (use `assethub workspace ...`)
 ---
 
@@ -274,6 +275,10 @@ preserve rollback history; conflicts and uncertain writes require a read, not
 an automatic retry. Existing operations retain their pins; new workers can take
 up to five seconds to observe a change. See the package README for exact saved
 profile restoration and the development workflow.
+
+## Agent Builder: capture how an asset was made
+
+When the person asks to set up Agent Builder or capture a repeatable 3D process, follow [the onboarding steps](references/agent-builder-onboarding.md), also when the `agent-builder-production` skill is missing. Once those checks have passed in this session, go straight to that skill. Upload nothing before the person agrees to that save.
 
 ## Production method registration
 
