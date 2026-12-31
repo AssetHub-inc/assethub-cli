@@ -46,6 +46,36 @@ fails when an agent's MCP entry or the skill is missing or out of date; run
 After a CLI upgrade, the next command refreshes the installed skill automatically.
 Set `ASSETHUB_CLI_HOME` to redirect these writes, for example in tests.
 
+Installing the npm package does not connect any coding agent, so the CLI offers
+its skills in your first commands. Each is asked once per computer, and the
+default is no:
+
+- **`assethub`**, the guide bundled with the CLI (commands, cost rules, recovery
+  steps). Asked before `auth login`, `auth status`, `workspace list|use` or
+  `doctor` runs; needs no login. Add it later with `assethub setup --only skills`.
+- **`agent-builder-production`**, a team skill. Asked after `auth login`,
+  `auth status`, `workspace use` or `setup` succeeds, only with a saved personal
+  login whose selected workspace lists it, so it can come up later when you get
+  access. Add it later with `assethub skills use agent-builder-production@latest`.
+  It installs instructions only: it does not grant feature access or turn on
+  recording or uploads. The instructions include saving a record of the work to
+  Agent Builder; have your agent ask you before it uploads anything. After a no
+  (Enter counts), `assethub skills pull` leaves this skill out, whether you or
+  your agent runs it, in every workspace on this computer; other team skills
+  still sync. `assethub skills use` with `@latest` or a revision installs it
+  anyway, and from then on it syncs like the others. A no never removes a copy
+  you have. Closing the question with Ctrl+C or Ctrl+D is not an answer: you are
+  not asked again, and `skills pull` can still install it.
+
+Both go in `~/.agents/skills` and are linked into the agents found on this
+computer. Nothing is offered when no agent is found, or when a copy or link of
+that name already exists in your home or current folder. `setup --no-skills` (or
+`--skip skills`) counts as a no to the first; `setup` with `--only`, `--skip`,
+`--no-skills` or `--project` never asks about the second. What was asked,
+and a no to the second, is remembered in `~/.assethub/skill-offers.json`. Nothing is asked in CI, pipes or
+coding-agent shells, or with `--yes`, `--json`, `--quiet`, `--dry-run` or a
+credential on stdin. Set `ASSETHUB_NO_SKILL_OFFER=1` to turn the offers off.
+
 `assethub init` is deprecated: it now runs `setup --only mcp,skills` and prints
 the result as JSON, and will be removed in a later version. `--client
 claude|codex|both` still works and means the same as `--agent`.

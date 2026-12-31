@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `assethub agent list|run|step|note|evaluate|wait|resume|finish` (internal) runs a saved Agent Builder agent from a local coding agent and reports each step to the web. A person approves review steps on the web.
+- `assethub agent bench check|start|submit|compare|report` (internal) repeats a saved agent with fresh coding agents and compares models or wordings. It refuses to start without confirmed rights to the art, a credit limit and acceptance checks, and paid commands inside a trial stop at the trial's budget.
 - `assethub agent dev` shows one consented Claude Code or Codex session on a private loopback page. The command needs no login, stores its masked activity locally, and leaves existing upload hooks unchanged. A matching local workflow editor can use the same recorder. Use `--no-open` for headless sessions.
 
 - The bundled `assethub` skill also covers 3D modelling and Blender briefs, and offers a live local preview of the coding-agent session there. It records only after the person agrees, asks at most once per session, and previews only the session it can identify exactly. It needs a CLI that has `assethub agent dev`; without it the skill carries on with the task.
@@ -10,6 +12,7 @@
 
 - `assethub setup` links Claude Code and Codex to Agent Builder for AssetHub staff accounts: 3D work reads the project's knowledge first and offers to record the result afterwards; nothing is uploaded before the person agrees. Other accounts are unchanged. Skip it with `--skip agent-builder`; remove it with `assethub hooks uninstall --client claude|codex --agent-builder`.
 - The bundled `assethub` skill guides Agent Builder setup and process capture, also when the account, CLI, MCP or `agent-builder-production` skill is missing.
+- The CLI offers the `assethub` skill, and the `agent-builder-production` team skill where the workspace lists it, once each in a person's first interactive commands. The default is no, and after a no to the team skill `skills pull` leaves it out until `skills use agent-builder-production@latest` (or a revision) installs it. `ASSETHUB_NO_SKILL_OFFER=1` turns the offers off.
 
 ## CLI 0.1.76
 
