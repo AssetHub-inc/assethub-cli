@@ -1,7 +1,7 @@
 // `assethub agent bench <subcommand>`: repeat a saved agent with fresh coding
 // agents under fixed conditions, and compare (internal). The operator runs
 // these; the agent under test sees only its trial folder.
-import {randomBytes} from 'node:crypto'
+import {createHash, randomBytes} from 'node:crypto'
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {basename, dirname, join, resolve} from 'node:path'
@@ -10,9 +10,10 @@ import {writeAtomic} from '../agentRun/files.js'
 import {api, withLock} from '../agentRun/outbox.js'
 import {agentRunsPath, type RunDetail} from '../agentRun/types.js'
 import {getFlag, hasFlag, parseArgs, requireFlag} from '../cli/args.js'
-import {resolveAuth} from '../cli/auth.js'
+import {isPersonalProfile, personalAccount, resolveAuth} from '../cli/auth.js'
 import {UUID_PATTERN, type Flags} from '../cli/types.js'
 import {reportCase, reportLines, type Comparison, type State, type Trial} from './report.js'
+import {scorecard, uploadBaseline} from './scorecard.js'
 import {parseTrial, spentBy, trialFile, type TrialFile} from './spend.js'
 import {conditionsOf, loadSuite, planOf, variantName, variantsOf, type BenchCase, type LoadedSuite, type Measure, type Suite, type Variant} from './suite.js'
 
@@ -23,7 +24,7 @@ const USAGE = `Usage (internal):
   assethub agent bench start <suite.json> --case <id> [--model <id> | --wording <id>]
   assethub agent bench submit <suite.json> <trial> --measures <json> [--run <run-id>] | --failed --note <text>
   assethub agent bench compare <suite.json> <trial> --against reference|<trial> --winner trial|other|tie --judge <name> --note <text>
-  assethub agent bench report <suite.json> [--offline]
+  assethub agent bench report <suite.json> [--offline | --workspace <id> --upload] [--scorecard <new-file.json>]
   Every command takes --json. report also takes --profile <name>.`
 
 const SHARED = ['json', 'profile', 'workspace', 'api-key', 'base-url', 'config']
@@ -32,7 +33,7 @@ const OPTIONS: Record<string, string[]> = {
   start: ['case', 'model', 'wording'],
   submit: ['measures', 'run', 'failed', 'note'],
   compare: ['against', 'winner', 'judge', 'note'],
-  report: ['offline'],
+  report: ['offline', 'scorecard', 'upload'],
 }
 
 type Session = LoadedSuite & {flags: Flags; home: string; cwd: string; out: (human: string[], data: object) => void}
@@ -80,7 +81,7 @@ const promptFor = (suite: Suite, one: BenchCase, variant: Variant, id: string, f
   return `${suite.wordings[variant.wording]}
 
 Folder: ${folder}
-
+${suite.repeatability ? 'Read config.json first. Use its declared steps exactly. If a required setting cannot be honored, stop and report it. Never substitute providers.\n' : ''}
 1. Work only in this folder. The pictures are in inputs/.
 2. Start the saved agent and follow its steps with the skill agent-builder-run:
 
@@ -142,6 +143,15 @@ const start = async (s: Session) => {
     for (const input of one.inputs) await copyFile(resolve(s.dir, input.file), join(folder, 'inputs', basename(input.file)))
     const file: TrialFile = {trial: id, workspaceId: one.rights.workspaceId, maxCredits: one.maxCredits, prices: suite.prices, spent: [], closed: false}
     await writeAtomic(trialFile(folder), `${JSON.stringify(file, null, 2)}\n`)
+    if (suite.repeatability) {
+      const {agentId, revision} = one.agent
+      const config = {
+        version: 1, agentId, revision, client: suite.models[variant.model]!.client, model: suite.models[variant.model]!.model,
+        steps: suite.repeatability.steps, inputs: one.inputs.map(i => i.sha256),
+        allowSubstitution: false,
+      }
+      await writeFile(join(folder, 'config.json'), JSON.stringify(config, null, 2) + '\n', {mode: 0o600})
+    }
     await writeFile(join(folder, 'PROMPT.md'), promptFor(suite, one, variant, id, folder))
     const added: Trial = {id, caseId: one.id, variant, conditions: conditionsOf(suite, one, variant), folder, startedAt: new Date().toISOString(), state: 'open'}
     state.trials.push(added)
@@ -225,6 +235,7 @@ const acceptedTrials = async (s: Session, state: State): Promise<Set<string>> =>
     const run = await api<RunDetail>({...auth, workspaceId: rights.workspaceId}, 'GET', `${agentRunsPath}/${trial.runId}`)
     const reviews = run.steps.filter(step => step.mode === 'review')
     if (
+      run.id === trial.runId && run.projectId === agent.projectId && run.private === agent.private &&
       run.title === trialTitle(trial.id) && run.agentId === agent.agentId && run.revision === agent.revision &&
       run.status === 'completed' && reviews.length > 0 && reviews.every(step => step.state === 'done')
     )
@@ -235,18 +246,55 @@ const acceptedTrials = async (s: Session, state: State): Promise<Set<string>> =>
 
 const report = async (s: Session) => {
   const state = await readState(s)
-  const accepted = hasFlag(s.flags, 'offline') ? undefined : await acceptedTrials(s, state)
+  const offline = hasFlag(s.flags, 'offline')
+  const upload = hasFlag(s.flags, 'upload')
+  if (upload && s.flags.upload !== 'true') throw new Error('Use --upload once without a value, or omit it to keep the report local.')
+  if (upload && offline) throw new Error('Choose either --offline or --upload.')
+  const first = s.suite.cases[0]!
+  const workspaceId = first.rights.workspaceId
+  if (upload && (Array.isArray(s.flags.workspace) || requireFlag(s.flags, 'workspace') !== workspaceId))
+    throw new Error('--workspace must match the benchmark workspace.')
+
+  // Validate the target and evidence before any review lookup or upload.
+  const evidence = upload ? uploadBaseline(s.suite, state) : state
+  if (upload) scorecard(s.suite, evidence)
+  const auth = upload ? await resolveAuth(s.flags) : undefined
+  if (auth && !isPersonalProfile(auth) && !(await personalAccount(auth)))
+    throw new Error('Use a personal AssetHub login for private benchmark uploads.')
+  const accepted = offline ? undefined : await acceptedTrials(s, evidence)
+  let receipt: string | undefined
+  if (auth || hasFlag(s.flags, 'scorecard')) {
+    const data = scorecard(s.suite, evidence, accepted)
+    if (hasFlag(s.flags, 'scorecard')) {
+      const path = resolve(s.cwd, requireFlag(s.flags, 'scorecard'))
+      await writeFile(path, JSON.stringify(data, null, 2) + '\n', {flag: 'wx', mode: 0o600})
+    }
+    if (auth) {
+      const ids = evidence.trials.map(t => t.id).sort()
+      const result = await api<{receipt: string}>({...auth, workspaceId}, 'POST', '/production/agents/benchmarks', {
+        workspaceId, projectId: first.agent.projectId, private: first.agent.private, report: data,
+        trialsSha256: createHash('sha256').update(JSON.stringify(ids)).digest('hex'),
+      })
+      if (typeof result?.receipt !== 'string' || !/^[a-f0-9]{64}$/.test(result.receipt))
+        throw new Error('Upload not confirmed. Retry report --upload with the same suite and workspace, without --scorecard.')
+      receipt = result.receipt
+    }
+  }
   const cases = s.suite.cases.map(one => reportCase(s.suite, one, state, accepted))
   s.out(
-    [...cases.flatMap(reportLines), 'Passing the checks is not acceptance. Ranges come from few trials: read them as hints, and look at the results.'],
-    {suite: s.suite.id, cases},
+    [
+      ...(receipt ? [`Saved to Agent Builder. Receipt ${receipt}`] : []),
+      ...cases.flatMap(reportLines),
+      'Passing the checks is not acceptance. Ranges come from few trials: read them as hints, and look at the results.',
+    ],
+    {suite: s.suite.id, cases, ...(receipt && {receipt})},
   )
 }
 
 export const runBenchCommand = async (argv: string[], deps: BenchDeps = {}): Promise<number> => {
   const write = deps.write ?? (text => void process.stdout.write(text))
-  // `--json`, `--failed` and `--offline` never take the next word as their value.
-  const {positionals, flags} = parseArgs(argv.map(arg => (['--json', '--failed', '--offline'].includes(arg) ? `${arg}=true` : arg)))
+  // Boolean switches never take the next word as their value.
+  const {positionals, flags} = parseArgs(argv.map(arg => (['--json', '--failed', '--offline', '--upload'].includes(arg) ? `${arg}=true` : arg)))
   const [action, path, trial, ...extra] = positionals
   if (!action || !Object.hasOwn(OPTIONS, action) || !path) {
     write(`${USAGE}\n`)
