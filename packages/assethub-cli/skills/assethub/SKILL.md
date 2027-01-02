@@ -146,11 +146,11 @@ assethub api describe "POST /mesh/compose"
 ### 2. Pick the model deliberately
 
 ```bash
-assethub models list --domain mesh
-assethub models get <model-id>
+assethub models list --domain meshGen --estimate
+assethub models get <model-id> --estimate
 ```
 
-The default is not always right. A model's catalog entry carries its credit plan. If a model already failed for this person, choose a different one rather than retrying the same thing.
+Compare suitable models with the selected workspace’s spendable credits. `--estimate` compares one **default unit** per available model. Options, batch size and other steps can change the price. Prefer an affordable option that meets the brief. Explain quality or cost tradeoffs and get permission before changing providers, settings or a saved agent’s model.
 
 ### 3. Run, with an operation ID for anything paid
 
@@ -193,7 +193,7 @@ assethub production run --image ./character.png --estimate
 assethub production run --image ./character.png --max-cost 500 --wait --download --out-dir ./out/asset
 ```
 
-`--image` takes a file path or an asset id. `--estimate` is free and shows the cost; show it and ask before the real run. `--max-cost <credits>` refuses to start once the estimate exceeds it. `--compose v6` asks for a Composer V6 pass; `--compose none` stops after the meshes. `runs get <run-id> --summary` is the readable way to check a long run. If `--image` is not in `assethub --help`, the CLI is out of date: update it.
+`--image` takes a file path or an asset id. Use the free `--estimate` first. Show the priced steps, the assumed part count and the workspace balance if known. Explain that splitting and any automatic composition are excluded. Even if `coversEstimate` is true, total affordability is unknown. Ask before the real run. `--max-cost <credits>` refuses to start once the estimate exceeds it. `--compose v6` asks for a Composer V6 pass; `--compose none` stops after the meshes. `runs get <run-id> --summary` is the readable way to check a long run. If `--image` is not in `assethub --help`, the CLI is out of date: update it.
 
 ### Waiting and recovering
 
@@ -203,7 +203,7 @@ assethub runs watch <run-id>
 assethub runs resume <operation-id> --wait
 ```
 
-After a timeout, an interruption, or any unclear answer, `runs resume <operation-id>` replays the identical request and returns the existing result. It never charges twice. Starting a fresh command does.
+After a timeout or an interruption, check status first with the recorded run or job ID. `runs resume <operation-id>` can replay a saved request. Use it only when the original operation supports idempotent recovery and the person still authorizes the exact same inputs and spending. If the receipt is unclear, stop and explain what remains unknown.
 
 ### Recording a verdict on an asset
 
@@ -216,14 +216,16 @@ assethub evaluations submit --canvas <canvas-id> --artifact <asset-id> --report 
 ## Cost safety
 
 - `production run --order-id … --mission-id …` defaults to `full_auto`, which never pauses for a person. **Always pass `--max-cost-credits <n>`** (the `--image` form uses `--max-cost <n>`). The server caps `--max-iterations` at 5. Over MCP, always set `maxCostCredits` on `production_run`.
-- There is no balance command; find the credit routes with `assethub api search credit`.
+- When advertised, `assethub api call "GET /account"` checks the selected workspace. Use only a reliable `availableBalance` after reservations. A missing balance or price is unknown, never zero. Separate any staff budget from workspace credits.
+- On `INSUFFICIENT_CREDITS`, stop paid calls. State required or estimated credits, available credits and the gap only when provided. A shortfall is for this step, not the remaining workflow. Check whether pending holds can settle first. Otherwise offer an eligible top-up or a cheaper suitable alternative with approval. A plan restriction requires plan access. A spending cap needs separate permission to change.
+- Keep completed outputs and operation/run IDs. Inspect the existing run first. Never automatically retry a credit refusal or start a fresh run after an uncertain result. Recheck the same workspace and confirm spending before continuing.
 - Prefer a dedicated, scoped API key for agent work over a full-access one.
 
 ## When something goes wrong
 
 | What you see | What to do |
 |---|---|
-| Exit 3, or the command was interrupted | Continue the same job: `runs resume <operation-id>`, or rerun with the same `--operation-id`. Never start fresh. |
+| Exit 3, or the command was interrupted | Inspect the existing job or run first. Follow the recovery rules above. Never start fresh. |
 | Missing key / 401 | `assethub auth login --api-key-stdin`, or set `ASSETHUB_API_KEY`. Personal key: `assethub workspace use <id>`. |
 | `WORKSPACE_REQUIRED` / `No workspace selected` | Ask which workspace ("Pick the workspace with the person"), then `assethub workspace use <id>`, then run the same command again. |
 | "The mesh has extra limbs" and similar | Usually the input: stray lines, shadows, inconsistent views. Clean the image first (`image generate --file <image> --prompt "remove stray lines and shadows, plain background"`, or `parts compare --preprocess-prompt <text>`) before switching models. |

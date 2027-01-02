@@ -8,7 +8,7 @@ import {dirname, join, resolve} from 'node:path'
 
 import {writeAtomic} from '../agentRun/files.js'
 import {withLock} from '../agentRun/outbox.js'
-import {readJsonArgument} from '../cli/args.js'
+import {getFlag, hasFlag, readJsonArgument} from '../cli/args.js'
 import type {Flags} from '../cli/types.js'
 
 export type TrialFile = {
@@ -84,6 +84,8 @@ export const guardTrialSpend = async (words: string[], flags: Flags, cwd = proce
   const {workspaceId} = parseTrial(found.text, folder)
   if (flags.workspace !== undefined && flags.workspace !== workspaceId)
     throw new Error(`This benchmark may use workspace ${workspaceId} only. The art must not go to another one.`)
+  // Match the one-shot branch exactly: mission runs still require a budget.
+  if (command === 'production run' && getFlag(flags, 'image') != null && hasFlag(flags, 'estimate')) return workspaceId
   if (listed(FREE)) return workspaceId
   if (command === 'production batch')
     throw new Error('Production batch can start multiple paid analyses. Run individual analyses in a benchmark trial.')

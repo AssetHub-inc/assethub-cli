@@ -32,6 +32,7 @@ import {
   print,
   requireFlag,
 } from '../cli/args.js'
+import {compareEstimate, creditSnapshot} from '../cli/credits.js'
 import {withOptionalDownloads} from '../cli/downloads.js'
 import {
   resolvePartExtractorForAnalyze,
@@ -114,7 +115,17 @@ export const commandProductionRunOneShot = async (ctx: CommandContext): Promise<
   }
 
   if (hasFlag(ctx.flags, 'estimate')) {
-    print({estimate})
+    const balance = await creditSnapshot(ctx.client)
+    const {meshGeneration, compose: composition} = estimate.breakdown
+    const priced = meshGeneration.total !== null && composition.total !== null
+    print({
+      estimate,
+      balance,
+      affordability: {
+        ...compareEstimate(priced ? estimate.totalCredits : null, balance.availableCredits),
+        note: 'Partial estimate for mesh generation and explicitly requested composition. Split and any automatic composition are excluded. Actual cost and plan access can vary.',
+      },
+    })
     return
   }
 

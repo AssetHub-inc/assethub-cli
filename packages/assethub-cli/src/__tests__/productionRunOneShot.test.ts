@@ -102,6 +102,7 @@ const startServer = (options: {
   /** Merged into the `production automation` POST response's data, e.g. to
    * simulate a server new enough to return `estimatedCostBreakdown` (#8179). */
   automationResultExtra?: Record<string, unknown>
+  automationError?: Record<string, unknown>
 } = {}) => {
   const posted: Array<{path: string; body: Record<string, unknown>}> = []
   const meshExecutions = new Map<string, CanvasExecution>()
@@ -157,6 +158,11 @@ const startServer = (options: {
       data = {execution}
     } else if (path === '/api/v1/production/automation' && method === 'POST') {
       posted.push({path, body})
+      if (options.automationError) {
+        res.writeHead(402, {'content-type': 'application/json'})
+        res.end(JSON.stringify({success: false, error: options.automationError}))
+        return
+      }
       const runId = (body as any).executionContext.clientOperationId
       const execution: CanvasExecution = {
         schemaVersion: 'assethub.execution.v1',
@@ -230,12 +236,89 @@ describe('production run --image (one-shot)', () => {
       '--estimate',
     ])
     expect(result.code, result.stderr).toBe(0)
+    expect(result.json.affordability.coversEstimate).toBeNull()
     expect(result.json.estimate.breakdown.meshGeneration).toMatchObject({
       perPart: 12,
       maxParts: 24,
       total: 12 * 24,
     })
     expect(posted.filter(entry => entry.path.includes('/production/automation'))).toEqual([])
+  })
+
+  it('compares the partial estimate against spendable credits, with no paid mutation', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'assethub-cli-preflight-'))
+    cleanup.push(() => rm(dir, {recursive: true, force: true}))
+    const requests: string[] = []
+    const {server} = startServer({
+      onRequest: (path, method) => {
+        requests.push(`${method} ${path}`)
+        if (path === '/api/v2/account')
+          return {balance: 400, availableBalance: 250, reservedCredits: 150, balanceReliable: true}
+      },
+    })
+    cleanup.push(() => new Promise<void>(done => server.close(() => done())))
+    const result = await cli(await listen(server), dir, ['production', 'run', '--image', 'asset', '--compose', 'v6', '--estimate'])
+    expect(result.code, result.stderr).toBe(0)
+    expect(result.json.balance).toEqual({availableCredits: 250, reservedCredits: 150})
+    expect(result.json.affordability).toMatchObject({
+      estimatedCostCredits: 328, estimatedShortfallCredits: 78, coversEstimate: false, note: expect.stringContaining('Partial'),
+    })
+    expect(requests.every(request => request.startsWith('GET '))).toBe(true)
+  })
+
+  it('reports a batch shortfall without retrying, losing IDs or leaking other details', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'assethub-cli-shortfall-'))
+    cleanup.push(() => rm(dir, {recursive: true, force: true}))
+    const operationId = '12345678-1234-4aaa-8abc-123456789abc'
+    const runId = '12345678-1234-4aaa-8abc-123456789abd'
+    const requests: string[] = []
+    const {server, posted} = startServer({
+      onRequest: path => { requests.push(path) },
+      automationError: {
+        code: 'INSUFFICIENT_CREDITS', message: 'Insufficient.',
+        details: {estimatedCostCredits: 120, availableCredits: 85, shortfallCredits: 35, runId, other: 'private'},
+      },
+    })
+    cleanup.push(() => new Promise<void>(done => server.close(() => done())))
+    const result = await cli(await listen(server), dir, [
+      'production', 'run', '--image', 'asset', '--canvas', '42', '--operation-id', operationId,
+    ])
+    expect(result.code, result.stderr).toBe(2)
+    expect(result.json).toMatchObject({operationId, runId, error: {code: 'INSUFFICIENT_CREDITS'}})
+    expect(result.json.error.details).toEqual({estimatedCostCredits: 120, availableCredits: 85, shortfallCredits: 35})
+    expect(result.stderr).toContain('35 more needed for this estimate')
+    expect(posted).toHaveLength(1)
+    expect(requests).not.toContain('/api/v2/account')
+  })
+
+  it('reads one balance for an explicit model comparison and none on a normal list', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'assethub-cli-model-credit-'))
+    cleanup.push(() => rm(dir, {recursive: true, force: true}))
+    let accountReads = 0
+    const model = {...meshModel, defaultCreditCost: 20}
+    const {server} = startServer({
+      onRequest: path => {
+        if (path === '/api/v2/account') {
+          accountReads++
+          return {availableBalance: 15, reservedCredits: 30, balanceReliable: true}
+        }
+        if (path === '/api/v2/models') return {models: [meshModel, model]}
+        if (path === '/api/v2/models/m') return {model}
+      },
+    })
+    cleanup.push(() => new Promise<void>(done => server.close(() => done())))
+    const baseUrl = await listen(server)
+    expect((await cli(baseUrl, dir, ['models', 'list'])).json).toEqual({models: [meshModel, model]})
+    expect(accountReads).toBe(0)
+    const list = await cli(baseUrl, dir, ['models', 'list', '--estimate'])
+    expect(list.json.models[0].affordability.coversEstimate).toBe(true)
+    expect(list.json.models[1].affordability.estimatedShortfallCredits).toBe(5)
+    expect(accountReads).toBe(1)
+    const detail = await cli(baseUrl, dir, ['models', 'get', 'm', '--estimate'])
+    expect(detail.json.model.affordability).toEqual(list.json.models[1].affordability)
+    expect(accountReads).toBe(2)
+    const blocked = await cli(baseUrl, dir, ['production', 'run', '--order-id', 'order', '--mission-id', 'mission', '--estimate'])
+    expect(blocked.json.error.message).toContain('--estimate is supported')
   })
 
   it('refuses when the estimate exceeds --max-cost, before calling automation', async () => {

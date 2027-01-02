@@ -58,8 +58,8 @@ Usage:
   assethub moodboard list|get|update|archive [<board-id>] [--input-json @<json>]
   assethub moodboard analyze <board-id> [--revision <uuid>] [--wait]
   assethub image generate --canvas <id> --context <id> [--context-version <n>] [--context-source <key>] [--moodboard-revision <uuid>] --prompt <text> --wait
-  assethub models list [--domain <domain>] [--ids-only] [--limit <n>]
-  assethub models get <model-id>
+  assethub models list [--domain <domain>] [--ids-only | --estimate] [--limit <n>]
+  assethub models get <model-id> [--estimate]   (compare one default unit with available workspace credits)
   assethub models routing
   assethub models apply --input-json <json|@file|@-> [--dry-run]
   assethub models apply --preset <preset|legacy> [--dry-run]
