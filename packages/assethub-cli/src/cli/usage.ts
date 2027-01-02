@@ -43,7 +43,7 @@ Usage:
   assethub agent bench start <suite.json> --case <id> [--model <id> | --wording <id>]   (internal: prepares one trial folder and prompt for a fresh coding agent; paid commands inside it stop at its budget)
   assethub agent bench submit <suite.json> <trial> --measures <json> [--run <run-id>] | --failed --note <text>   (internal)
   assethub agent bench compare <suite.json> <trial> --against reference|<trial> --winner trial|other|tie --judge <name> --note <text>   (internal)
-  assethub agent bench report <suite.json> [--offline]   (internal: pass counts, spread and web approvals)
+  assethub agent bench report <suite.json> [--offline | --workspace <id> --upload] [--scorecard <new-file.json>]   (internal: pass counts, spread and web approvals)
   assethub project ingest <source-dir> --out-dir <directory> [--exclude-dir <relative-path>...]
   assethub language text|vision --input-json @<json> --operation-id <uuid> [--out <json>]
   assethub canvas download --canvas <id> --out-dir <directory> [--mesh <mesh_asset_id>]

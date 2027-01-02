@@ -29,6 +29,10 @@ export type Suite = {
   baseline: {model: string; wording: string}
   models: Record<string, {client: 'claude' | 'codex' | 'other'; model: string}>
   wordings: Record<string, string>
+  repeatability?: {
+    targetsPercent: {reliability: number; similarity: number; acceptance: number}
+    steps: {id: string; provider: string; model: string; temperature: number | null; seed: number | null; toolVersion: string}[]
+  }
   cases: BenchCase[]
 }
 export type LoadedSuite = {suite: Suite; path: string; dir: string}
@@ -120,9 +124,34 @@ export const parseSuite = (value: unknown): Suite => {
   need(Object.hasOwn(wordings, String(baseline.wording)), 'baseline.wording must be one of wordings')
   need(cases.length > 0 && unique(cases.map(c => object(c).id)), 'cases needs at least one case, each with its own id')
   cases.forEach((one, index) => problems.push(...caseProblems(one, `cases[${index}]`)))
+  if (raw.repeatability !== undefined) {
+    const spec = object(raw.repeatability)
+    need(cases.length <= 100, 'repeatability supports at most 100 cases')
+    need(/^[a-z0-9_.@:/+-]{1,128}$/i.test(String(object(models[String(baseline.model)]).model)),
+      'repeatability needs a short baseline model ID, without spaces')
+    const targets = object(spec.targetsPercent)
+    const steps = list(spec.steps).map(object)
+    need(['reliability', 'similarity', 'acceptance'].every(k => {
+      const v = targets[k]
+      return finite(v) && v >= 0 && v <= 100
+    }), 'repeatability.targetsPercent needs three percentages from 0 to 100')
+    need(Array.isArray(spec.steps) && steps.length <= 100 && unique(steps.map(s => s.id)) && steps.every(s =>
+      ['id', 'provider', 'model', 'toolVersion'].every(k => filled(s[k]) && /^[a-z0-9_.@:/+-]{1,128}$/i.test(String(s[k]))) &&
+      (s.temperature === null || (finite(s.temperature) && s.temperature >= 0)) &&
+      (s.seed === null || Number.isSafeInteger(s.seed))
+    ), 'repeatability.steps needs at most 100 unique IDs, provider, model, toolVersion, temperature and seed (null if unavailable)')
+  }
   if (problems.length) throw new Error(`The suite is not ready:\n${problems.map(p => `  - ${p}`).join('\n')}`)
 
-  const suite = value as Suite
+  const suite = {...(value as Suite)}
+  // Whitelist exported fields. A suite can contain private metadata.
+  if (suite.repeatability) {
+    const {targetsPercent: {reliability, similarity, acceptance}, steps} = suite.repeatability
+    suite.repeatability = {
+      targetsPercent: {reliability, similarity, acceptance},
+      steps: steps.map(({id, provider, model, toolVersion, temperature, seed}) => ({id, provider, model, toolVersion, temperature, seed})),
+    }
+  }
   const {credits: worst} = planOf(suite)
   if (worst > suite.maxCredits)
     throw new Error(`All trials together may use ${worst} credits, over the suite limit of ${suite.maxCredits}. Plan fewer trials or ask for a higher limit.`)
@@ -159,8 +188,12 @@ export const conditionsOf = (suite: Suite, one: BenchCase, variant: Variant): st
       one.acceptance.map(c => [c.id, c.label, c.min ?? null, c.max ?? null]),
       Object.entries(suite.prices).sort(([a], [b]) => (a < b ? -1 : 1)),
       suite.models[variant.model]!.client, suite.models[variant.model]!.model, suite.wordings[variant.wording],
+      ...(suite.repeatability ? [suite.repeatability.steps, one.agent.projectId, one.rights.workspaceId, one.agent.private, references.get(one)] : []),
     ]),
   )
+
+// Keep the reference digest out of the generation prompt and suite serialization.
+const references = new WeakMap<BenchCase, string>()
 
 export const loadSuite = async (path: string): Promise<LoadedSuite> => {
   const text = await readFile(path, 'utf8')
@@ -180,6 +213,7 @@ export const loadSuite = async (path: string): Promise<LoadedSuite> => {
     }
     if (one.reference) {
       const reference = sha256(await readFile(resolve(dir, one.reference)))
+      references.set(one, reference)
       if (one.inputs.some(i => i.sha256 === reference))
         throw new Error(`Case ${one.id}: the reference is also an input. The agent under test must not see the accepted version.`)
     }

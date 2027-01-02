@@ -285,15 +285,19 @@ describe('the report', () => {
     let revision = 4
     let title = ''
     vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({success: true, data: {id: RUN, title, agentId: AGENT, revision, status: 'completed', steps}}), {status: 200}),
+      new Response(JSON.stringify({success: true, data: {id: RUN, title, projectId: PROJECT, private: true, agentId: AGENT, revision, status: 'completed', steps}}), {status: 200}),
     ))
     const auth = ['--api-key', 'ah_pat_secretsecret', '--base-url', 'https://api.test', '--workspace', WORKSPACE]
     const {trial} = await start()
     title = `Benchmark ${trial}`
     await submit(trial, 4000, '--run', RUN)
     expect((await report(...auth)).variants[0].accepted).toBe(0)
+    await report(...auth, '--scorecard', 'pending.json')
+    expect(JSON.parse(await readFile(join(root, 'pending.json'), 'utf8')).cases[0].accepted).toBeNull()
     steps = [{mode: 'review', state: 'done'}]
     expect((await report(...auth)).variants[0].accepted).toBe(1)
+    await report(...auth, '--scorecard', 'approved.json')
+    expect(JSON.parse(await readFile(join(root, 'approved.json'), 'utf8')).cases[0].accepted).toBe(1)
     // An approved run of other work is not this trial.
     title = 'Delivery'
     expect((await report(...auth)).variants[0].accepted).toBe(0)
@@ -320,4 +324,139 @@ describe('the report', () => {
 
 it('is documented where the command is found', async () => {
   for (const word of ['check', 'start', 'submit', 'compare', 'report']) expect(usage).toContain(`assethub agent bench ${word} `)
+})
+
+describe('revision scorecard', () => {
+  const read = async () => JSON.parse(await readFile(join(root, 'card.json'), 'utf8'))
+  const exportCard = () => report('--scorecard', 'card.json', '--offline')
+  beforeEach(async () => {
+    suite.repeatability = {
+      targetsPercent: {reliability: 96, similarity: 92, acceptance: 80},
+      steps: [{id: 'fit', provider: 'fixture', model: 'v1', seed: 42, temperature: null, toolVersion: '4.3', token: 'omit-me'}],
+    }
+    suite.cases[0].acceptance.push({id: 'silhouette-iou-percent', label: 'Silhouette', min: 80})
+    await save()
+  })
+  it('exports only current baseline evidence, with unknown reviews and no private metadata', async () => {
+    const {trial, folder} = await start()
+    const config = await readFile(join(folder, 'config.json'), 'utf8')
+    expect(JSON.parse(config)).toMatchObject({revision: 4, allowSubstitution: false, steps: [{seed: 42}]})
+    expect(config).not.toMatch(/omit-me|accepted.glb|Reviewer/)
+    await writeFile(join(root, 'm.json'), JSON.stringify({polygons: 1, gap: 1, 'silhouette-iou-percent': 87}))
+    await bench('submit', file(), trial, '--measures', 'm.json')
+    await bench('submit', file(), (await start()).trial, '--failed', '--note', 'timeout')
+    await submit((await start()).trial, 10)
+    await submit((await start('--model', 'astra')).trial, 10)
+    await exportCard()
+    const data = await read()
+    expect(data).toMatchObject({
+      schema: 'assethub.repeatability.v1', agentId: AGENT, revision: 4,
+      config: {targetsPercent: {similarity: 92}},
+      cases: [{id: 'sword', planned: 3, finished: 2, failed: 1, passed: 1, unknown: 1, accepted: null, similaritySum: 87, similarityCount: 1}],
+    })
+    expect(JSON.stringify(data)).not.toMatch(/omit-me|front.png|accepted.glb|Reviewer|Make this asset|timeout/)
+    await expect(exportCard()).rejects.toThrow(/EEXIST/)
+  })
+  it('invalidates changed seeds and references', async () => {
+    await submit((await start()).trial, 4000)
+    suite.repeatability.steps[0].seed++
+    await save()
+    expect(await report('--offline')).toMatchObject({outdated: 1})
+    suite.repeatability.steps[0].seed--
+    await save()
+    await writeFile(join(root, 'suite/accepted.glb'), 'revised')
+    expect(await report('--offline')).toMatchObject({outdated: 1})
+  })
+  it('rejects invalid conditions and mixed revisions', async () => {
+    expect(() => parseSuite({...suite, repeatability: {}})).toThrow(/targetsPercent/)
+    suite.maxCredits *= 2
+    const copy = structuredClone(suite.cases[0])
+    copy.id = 'second'
+    copy.agent.revision++
+    suite.cases.push(copy)
+    await save()
+    await expect(exportCard()).rejects.toThrow(/one agent revision/)
+  })
+})
+
+describe('private benchmark upload', () => {
+  const auth = ['--api-key', 'ah_pat_secretsecret', '--base-url', 'https://api.test', '--workspace', WORKSPACE]
+  const finish = async () => {
+    for (let n = 0; n < 3; n++) await submit((await start()).trial, 4000)
+  }
+  const success = (receipt: unknown) => new Response(JSON.stringify({success: true, data: {receipt}}))
+  beforeEach(async () => {
+    suite.repeatability = {
+      targetsPercent: {reliability: 95, similarity: 90, acceptance: 85},
+      steps: [{id: 'fit', provider: 'fixture', model: 'v1', seed: 42, temperature: null, toolVersion: '4.3'}],
+    }
+    await save()
+  })
+
+  it('requires explicit online upload and a matching workspace with a complete baseline', async () => {
+    const request = vi.fn()
+    vi.stubGlobal('fetch', request)
+    await expect(report('--upload', '--offline')).rejects.toThrow(/either/)
+    await expect(report('--upload=false', ...auth)).rejects.toThrow(/without a value/)
+    await expect(report('--upload', '--workspace', PROJECT)).rejects.toThrow(/workspace/)
+    await expect(report('--upload', ...auth)).rejects.toThrow(/every planned/)
+    await report()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('keeps legacy trials local and refuses workspace keys and changed project scopes', async () => {
+    const request = vi.fn()
+    vi.stubGlobal('fetch', request)
+    await finish()
+    await expect(report('--upload', ...auth, '--api-key', 'workspace-key')).rejects.toThrow(/personal/)
+    suite.cases[0].agent.private = false
+    await save()
+    await expect(report('--upload', ...auth)).rejects.toThrow(/every planned/)
+    delete suite.repeatability
+    await save()
+    await expect(report('--upload', ...auth)).rejects.toThrow(/Legacy trials/)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('sends only aggregates and stable trial identity across a lost acknowledgement', async () => {
+    await finish()
+    await submit((await start('--model', 'astra')).trial, 10, '--run', RUN)
+    const requests: Record<string, unknown>[] = []
+    const receipt = 'a'.repeat(64)
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      expect(String(url)).toBe('https://api.test/api/v2/production/agents/benchmarks')
+      expect(init.method).toBe('POST')
+      expect(init.headers['X-AssetHub-Workspace']).toBe(WORKSPACE)
+      requests.push(JSON.parse(init.body))
+      if (requests.length === 1) throw new TypeError('connection reset')
+      return success(receipt)
+    }))
+    await expect(report('--upload', ...auth)).rejects.toThrow(/connection reset/)
+    await report(...auth, '--upload')
+    expect(JSON.parse(out).receipt).toBe(receipt)
+    expect(requests).toHaveLength(2)
+    expect(requests[0]).toMatchObject({
+      workspaceId: WORKSPACE, projectId: PROJECT, private: true,
+      report: {agentId: AGENT, revision: 4, cases: [{finished: 3, accepted: null}]},
+    })
+    expect(requests[0]!.trialsSha256).toMatch(/^[0-9a-f]{64}$/)
+    const stable = (body: unknown) => JSON.stringify(body, (key, value) => key === 'generatedAt' ? undefined : value)
+    expect(stable(requests[0])).toBe(stable(requests[1]))
+    expect(JSON.stringify(requests)).not.toMatch(/front.png|accepted.glb|Reviewer|Make this asset|secretsecret/)
+    expect(JSON.stringify(requests)).not.toContain(RUN)
+  })
+
+  it('does not report success when the gate refuses access or the receipt is missing', async () => {
+    await finish()
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({success: false, error: {message: 'Access denied'}}), {status: 403}))
+      .mockResolvedValueOnce(success(undefined))
+      .mockResolvedValueOnce(success(['b'.repeat(64)]))
+    vi.stubGlobal('fetch', request)
+    await expect(report(...auth, '--upload')).rejects.toThrow(/Access denied/)
+    await expect(report(...auth, '--upload')).rejects.toThrow(/Upload not confirmed/)
+    await expect(report(...auth, '--upload')).rejects.toThrow(/Upload not confirmed/)
+    expect(out).toBe('')
+    expect(request).toHaveBeenCalledTimes(3)
+  })
 })
