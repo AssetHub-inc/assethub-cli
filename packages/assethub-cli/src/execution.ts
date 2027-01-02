@@ -16,6 +16,7 @@ import {
   type ProductionExecuteRequest,
   type ProductionAutomationRequest,
 } from '@assethub/api-client'
+import {creditFailure} from './cli/credits.js'
 import {readState, resolveCanvasSelection, writeState} from './canvas.js'
 
 const operations = [
@@ -265,7 +266,7 @@ const submitSaved = async (
       }
     }
     throw new CliExecutionError(
-      error instanceof Error ? error.message : String(error),
+      creditFailure(error)?.message ?? (error instanceof Error ? error.message : String(error)),
       error instanceof AssetHubApiError &&
         (error.status < 500 ||
           ['CANVAS_EXECUTION_UNAVAILABLE', 'EVALUATOR_UNAVAILABLE'].includes(

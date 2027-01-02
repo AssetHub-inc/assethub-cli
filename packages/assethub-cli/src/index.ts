@@ -21,6 +21,7 @@ import {fileURLToPath} from 'node:url'
 import {commandAgentDev, stopActiveAgentDev} from './agentDev/command.js'
 import {hasFlag, parseArgs, print} from './cli/args.js'
 import {createContext} from './cli/auth.js'
+import {creditFailure} from './cli/credits.js'
 import {usage} from './cli/usage.js'
 import {commandApi} from './commands/api.js'
 import {commandAuth} from './commands/auth.js'
@@ -84,6 +85,12 @@ const run = async (): Promise<void> => {
   }
 
   const [command, subcommand] = parsed.positionals
+  // Never let an unsupported estimate silently fall through to a paid command.
+  if (
+    hasFlag(parsed.flags, 'estimate') &&
+    !(command === 'models' && (subcommand === 'list' || subcommand === 'get')) &&
+    !(command === 'production' && subcommand === 'run' && hasFlag(parsed.flags, 'image'))
+  ) throw new Error('--estimate is supported for models list, models get and production run --image only.')
   const trialWorkspace = await guardTrialSpend(parsed.positionals, parsed.flags)
   if (trialWorkspace && !hasFlag(parsed.flags, 'workspace')) {
     // `agent` parses argv itself, so both carry it.
@@ -305,7 +312,10 @@ if (isMainModule) {
   })
   run().catch((error: unknown) => {
     const notAvailable = isFeatureNotAvailableError(error)
-    if (notAvailable) {
+    const credit = creditFailure(error)
+    if (credit) {
+      stderr.write(`${credit.code}: ${credit.message}\n`)
+    } else if (notAvailable) {
       stderr.write(
         `${FEATURE_NOT_AVAILABLE_MESSAGE} (${describeError(error)})\n`,
       )
@@ -319,7 +329,7 @@ if (isMainModule) {
       stderr.write(`${String(error)}\n`)
     }
     print({
-      error: {
+      error: credit ?? {
         code:
           error instanceof AssetHubApiError ||
           error instanceof WorkspaceClientError

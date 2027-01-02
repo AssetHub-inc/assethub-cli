@@ -1,4 +1,5 @@
 import {routingComparisonExitCode, runModelRoutingCommand} from '../modelRouting.js'
+import {creditSnapshot, modelEstimate} from '../cli/credits.js'
 import {stderr} from 'node:process'
 import {
   getFlag,
@@ -11,11 +12,16 @@ import {
 } from '../cli/args.js'
 import type {CommandContext} from '../cli/types.js'
 
+const priceNote = 'One default unit per model. Options, batch size and other stages can change the cost. Plan access is checked separately.'
+
 export const commandModels = async (
   subcommand: string | undefined,
   positionals: string[],
   ctx: CommandContext,
 ): Promise<void> => {
+  const estimate = hasFlag(ctx.flags, 'estimate')
+  if (subcommand === 'list' && estimate && hasFlag(ctx.flags, 'ids-only'))
+    throw new Error('Choose --estimate or --ids-only.')
   if (subcommand === 'list') {
     const domain = getFlag(ctx.flags, 'domain')
     const limit =
@@ -25,17 +31,24 @@ export const commandModels = async (
     const models = (await ctx.client.v2.listModels())
       .filter(model => domain == null || model.domain === domain)
       .slice(0, limit)
-    print({
-      models: hasFlag(ctx.flags, 'ids-only')
-        ? models.map(model => model.id)
-        : models,
-    })
+    if (estimate) {
+      const balance = await creditSnapshot(ctx.client)
+      print({balance, note: priceNote, models: models.map(model => modelEstimate(model, balance.availableCredits))})
+    } else {
+      print({models: hasFlag(ctx.flags, 'ids-only') ? models.map(model => model.id) : models})
+    }
     return
   }
 
   if (subcommand === 'get') {
     const modelId = requirePositional(positionals, 2, 'model-id')
-    print({model: await ctx.client.v2.getModel(modelId)})
+    const model = await ctx.client.v2.getModel(modelId)
+    if (estimate) {
+      const balance = await creditSnapshot(ctx.client)
+      print({balance, note: priceNote, model: modelEstimate(model, balance.availableCredits)})
+    } else {
+      print({model})
+    }
     return
   }
 

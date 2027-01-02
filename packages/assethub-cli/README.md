@@ -975,6 +975,25 @@ assethub parts compare --file ./input.png --preprocess-prompt "clean white backg
 assethub runs upload ./out/pluffy-run-2026-07-30 --dry-run
 ```
 
+### Check available credits before submitting work
+
+```sh
+assethub models list --domain meshGen --estimate
+assethub models get <model-id> --estimate
+assethub production run --image ./character.png --estimate
+```
+
+Estimates read the selected workspace's spendable credits after holds. The model
+comparison uses one default unit. Request options, quantity and plan restrictions
+still apply. The production comparison is partial and excludes splitting and any
+automatic composition. A null comparison means a price or reliable balance is
+unavailable. No estimate reserves credits or authorizes a purchase.
+
+On `INSUFFICIENT_CREDITS`, check `error.details.shortfallCredits` if provided.
+`estimatedCostCredits` is a batch estimate. `requiredCredits` is a step requirement.
+Pending holds may settle. Check the same workspace and any existing run before
+continuing. Keep the original operation ID for recovery.
+
 ### Uploading a local artifact-graph run
 
 ```sh
